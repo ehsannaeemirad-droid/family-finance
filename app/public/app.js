@@ -121,6 +121,7 @@ const TABS = [
 ];
 
 const HOLDING_TYPES = [['سهام', 'سهام'], ['صندوق', 'صندوق'], ['طلا', 'طلا'], ['سایر', 'سایر']];
+const LIQUIDITY_OPTIONS = [['high', 'نقدشونده بالا'], ['mid', 'نقدشونده متوسط'], ['low', 'غیرنقد / پایین']];
 const ASSET_TYPES = [['house', 'خانه'], ['car', 'ماشین'], ['gold', 'طلا'], ['shares', 'سهام'], ['cash', 'نقد'], ['other', 'سایر']];
 const PRIORITIES = [['', 'بدون اولویت'], ['1', 'اولویت ۱'], ['2', 'اولویت ۲'], ['3', 'اولویت ۳']];
 const DECISION_STATUS = [['idea', 'ایده'], ['approved', 'تأییدشده'], ['bought', 'خریداری‌شده'], ['rejected', 'ردشده']];
@@ -141,9 +142,10 @@ const state = {
   selectedLoan: null, quotes: {}, quoteErrors: {}, priceBusy: false, priceAt: null,
   static: false, pricesFile: null,
   openLedger: {}, ledgerInit: false, collapsed: {}, forecastView: 'table',
+  fcMobileMonth: 0, decisionEdit: null, reportCard: null, flashLedger: null,
 };
 
-let view, saveBtn, saveStateEl, toastEl, navEl, mobileNavEl, titleEl, infoEl, toastTimer, importFileEl;
+let view, saveBtn, saveStateEl, toastEl, navEl, mobileNavEl, titleEl, infoEl, toastTimer, importFileEl, topbarRangeEl;
 
 /* ---------- small helpers ---------- */
 const sum = (arr) => arr.reduce((s, x) => s + (Number(x) || 0), 0);
@@ -422,6 +424,11 @@ function selIn(path, value, options, kind = 'text') {
   const opts = options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(value) ? ' selected' : ''}>${esc(l)}</option>`).join('');
   return `<select class="in" data-path="${path}" data-kind="${kind}">${opts}</select>`;
 }
+function liqIn(path, value) {
+  const v = value || 'mid';
+  const opts = LIQUIDITY_OPTIONS.map(([val, l]) => `<option value="${val}"${val === v ? ' selected' : ''}>${l}</option>`).join('');
+  return `<select class="in liq-sel liq-${esc(v)}" data-path="${path}" data-kind="text">${opts}</select>`;
+}
 
 /* ---------- defaults & normalization ---------- */
 function defaultBehavior() {
@@ -471,9 +478,14 @@ function normalizeData(d) {
   if (!d.behavior || !Array.isArray(d.behavior.cards) || !Array.isArray(d.behavior.rules)) {
     d.behavior = defaultBehavior();
   }
+  d.behavior.cards = d.behavior.cards.map((c) => ({
+    ...c,
+    warnPct: c.warnPct === '' || c.warnPct == null || !Number.isFinite(Number(c.warnPct)) ? 70 : Number(c.warnPct),
+  }));
   d.holdings = (d.holdings || []).map((h) => {
     const o = { symbol: '', priceAt: null, priceTitle: '', ...h };
     if (o.symbol == null) o.symbol = '';
+    if (!o.liquidity) o.liquidity = /طلا|نقد/.test(o.type || '') ? 'high' : /سهام|صندوق/.test(o.type || '') ? 'mid' : 'low';
     return o;
   });
   d.loans = (d.loans || []).map((l) => ({ firstDue: '', note: '', ...l }));
@@ -678,8 +690,9 @@ function derive() {
     const labelEntry = EXPENSE_KEY_OPTIONS.find((k) => k[0] === c.ledgerKey);
     const limit = Number(c.limit) || 0;
     const spent = Number(spendVals[c.ledgerKey]) || 0;
+    const warnPct = c.warnPct === '' || c.warnPct == null || !Number.isFinite(Number(c.warnPct)) ? 70 : Number(c.warnPct);
     return {
-      ...c, limit, spent, keyLabel: labelEntry ? labelEntry[1] : (c.ledgerKey || '—'),
+      ...c, limit, spent, warnPct, warn: warnPct / 100, keyLabel: labelEntry ? labelEntry[1] : (c.ledgerKey || '—'),
       pct: limit > 0 ? spent / limit : 0,
     };
   });
@@ -728,7 +741,7 @@ function buildAlerts(m) {
     m.behaviorCards.forEach((c) => {
       if (c.limit > 0 && c.spent > c.limit) {
         out.push({ level: 'bad', text: `سقف کارت «${esc(c.title)}» رد شد: ${faNum(c.spent)} از ${faNum(c.limit)} تومان در ${esc(m.spendMonthLabel)}.` });
-      } else if (c.limit > 0 && c.pct >= 0.85 && c.spent > 0) {
+      } else if (c.limit > 0 && c.pct >= c.warn && c.spent > 0) {
         out.push({ level: 'warn', text: `کارت «${esc(c.title)}» به سقف نزدیک است: ${faPct(c.pct)} از ${faNum(c.limit)} تومان.` });
       }
     });
@@ -1157,7 +1170,8 @@ function renderLedger() {
       </div>`;
     }).join('');
 
-    return `<article class="${cls}">
+    const added = state.flashLedger === row.id;
+    return `<article class="${cls}${added ? ' just-added' : ''}">
       <div class="month-head">
         <button class="month-toggle" type="button" data-action="toggle-ledger" data-id="${esc(row.id)}" aria-expanded="${open}" title="${open ? 'بستن جزئیات ماه' : 'ویرایش جزئیات ماه'}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
@@ -1169,11 +1183,17 @@ function renderLedger() {
           <span class="mm">هزینه<b>${faNum(t.expense)}</b></span>
           <span class="mm ${t.net < 0 ? 'neg' : t.net > 0 ? 'pos' : ''}">خالص ماه<b>${faNum(t.net)}</b></span>
         </div>
-        <button class="btn icon ghost hover-btn" type="button" data-action="del-ledger" data-id="${esc(row.id)}" title="حذف این ماه">×</button>
+        <details class="menu">
+          <summary title="گزینه‌های ماه" aria-label="گزینه‌های ماه">⋮</summary>
+          <div class="menu-pop">
+            <button type="button" data-action="del-ledger" data-id="${esc(row.id)}">حذف ماه</button>
+          </div>
+        </details>
       </div>
       ${open ? `<div class="month-body">${sections}</div>` : ''}
     </article>`;
   }).join('');
+  state.flashLedger = null;
 
   return `
   ${kpis}
@@ -1193,22 +1213,8 @@ function renderForecast() {
   const cur = keyFromJ(jToday().jy, jToday().jm);
   const groups = [['expense', 'هزینه‌ها'], ['saving', 'پس‌انداز و سرمایه‌گذاری'], ['income', 'درآمد']];
 
-  const rangeCard = `<div class="card range-card">
-    <div class="field">
-      <label>شروع از ماه</label>
-      <input class="in" data-range="start" dir="ltr" autocomplete="off" placeholder="1405-09" value="${esc(months[0] || '')}">
-    </div>
-    <div class="field">
-      <label>پایان تا ماه</label>
-      <input class="in" data-range="end" dir="ltr" autocomplete="off" placeholder="1406-01" value="${esc(months[n - 1] || '')}">
-    </div>
-    <button class="btn small" type="button" data-action="forecast-range-auto">از امروز تا پایان فروردین سال بعد</button>
-    <div class="range-note">امروز <b>${jalaliFullToday()}</b>. سال و ماه را به شکل <span dir="ltr">1405-09</span> وارد کنید. با تغییر بازه، اعداد ماه‌های مشترک حفظ می‌شوند.</div>
-  </div>`;
-
   if (!n) {
-    return `<div class="section-title" style="margin-top:0">بازه پیش‌بینی</div>${rangeCard}
-      <div class="card empty">برای ساخت بازه، دکمه «از امروز تا پایان فروردین سال بعد» را بزنید.</div>`;
+    return `<div class="card empty">برای ساخت بازه، دکمه «از امروز تا پایان فروردین سال بعد» را در بالای صفحه بزنید. تاریخ امروز: <b>${jalaliFullToday()}</b>.</div>`;
   }
 
   const sumIncome = sum(m.fcIncome);
@@ -1246,8 +1252,7 @@ function renderForecast() {
     <button type="button" class="${state.forecastView === 'chart' ? 'active' : ''}" data-action="forecast-view" data-view="chart">نمودار</button>
   </div>`;
 
-  const toolbar = `${rangeCard}
-  <div class="page-head">
+  const toolbar = `<div class="page-head">
     <div class="hint">برنامه <b>${esc(monthKeyLabel(months[0]))}</b> تا <b>${esc(monthKeyLabel(months[n - 1]))}</b> (${faNum(n)} ماه). مبالغ به <b>تومان</b>. هر خانه را می‌توانید ویرایش کنید.</div>
     <div class="btn-row">${viewToggle}</div>
   </div>`;
@@ -1333,9 +1338,44 @@ function renderForecast() {
     <tr class="net-row"><td class="sticky-col">مابه تفاوت ماه</td>${m.fcNet.map((v) => footCell(v, true)).join('')}<td class="num calc stick-left${sumNet < 0 ? ' neg' : ' pos'}">${faNum(sumNet)}</td></tr>
     <tr class="cum-row"><td class="sticky-col">مابه تفاوت تجمیعی</td>${m.fcCum.map((v, i) => `<td class="num calc${v < 0 ? ' neg' : ''}"${v < 0 && m.fcNet[i] < 0 ? ' title="کسری تجمیعی"' : ''}>${faNum(v)}</td>`).join('')}<td class="num calc stick-left${minCum < 0 ? ' neg' : ''}">${faNum(m.fcCum[n - 1])}</td></tr>`;
 
+  const mobIdx = Math.min(Math.max(state.fcMobileMonth || 0, 0), n - 1);
+  const mobTabs = months.map((key, i) => {
+    const flags = monthFlags(key);
+    const risky = m.fcNet[i] < 0 || m.fcCum[i] < 0;
+    return `<button type="button" class="fc-mchip${i === mobIdx ? ' active' : ''}${flags.cur ? ' cur' : ''}" data-action="fc-mobile-month" data-index="${i}">${esc(monthKeyName(key))}${risky ? ' ⚠' : ''}</button>`;
+  }).join('');
+  let mobBody = '';
+  groups.forEach(([g, glabel]) => {
+    const rows = visibleItems(g);
+    if (!rows.length) return;
+    const gMonth = sum(rows.map(({ it }) => (it.values && it.values[mobIdx]) || 0));
+    mobBody += `<div class="ledger-sec">
+      <div class="sec-head"><h4>${glabel}</h4><span class="sec-total">جمع ماه: <b>${faNum(gMonth)}</b> تومان</span></div>
+      ${rows.map(({ it, idx }) => `<div class="fc-mrow">
+          <div class="fc-mtitle">${tIn(`forecast.items.${idx}.title`, it.title)}</div>
+          <div class="fc-mamt">${nIn(`forecast.items.${idx}.values.${mobIdx}`, (it.values && it.values[mobIdx]) || 0)}</div>
+          <button class="btn icon ghost row-btn" type="button" data-action="del-forecast" data-id="${esc(it.id)}" title="حذف ردیف">×</button>
+        </div>`).join('')}
+      <button type="button" class="add-inline" style="margin-top:4px" data-action="add-forecast" data-group="${g}">+ افزودن ردیف به ${glabel}</button>
+    </div>`;
+  });
+  const mobileHtml = `<div class="fc-mobile">
+    <div class="fc-mtabs" role="tablist" aria-label="ماه‌های پیش‌بینی">${mobTabs}</div>
+    <div class="card">
+      <div class="mini-stats" style="margin-top:0;padding-top:0;border-top:none">
+        <div><div class="ms-lbl">درآمد ${esc(monthKeyName(months[mobIdx]))}</div><div class="ms-val">${faShort(m.fcIncome[mobIdx])}</div></div>
+        <div><div class="ms-lbl">هزینه و پس‌انداز</div><div class="ms-val">${faShort(m.fcCost[mobIdx])}</div></div>
+        <div><div class="ms-lbl">مابه‌تفاوت ماه</div><div class="ms-val" style="color:${m.fcNet[mobIdx] < 0 ? 'var(--red)' : 'var(--green)'}">${faShort(m.fcNet[mobIdx])}</div></div>
+        <div><div class="ms-lbl">مابه‌تفاوت تجمیعی</div><div class="ms-val" style="color:${m.fcCum[mobIdx] < 0 ? 'var(--red)' : 'var(--green)'}">${faShort(m.fcCum[mobIdx])}</div></div>
+      </div>
+      ${mobBody || '<div class="empty">ردیفی ثبت نشده است.</div>'}
+    </div>
+  </div>`;
+
   return `${kpis}
   ${toolbar}
-  <div class="table-wrap" data-scroll-key="forecast">
+  ${mobileHtml}
+  <div class="table-wrap forecast-desktop" data-scroll-key="forecast">
     <table class="forecast-table">
       <thead><tr>
         <th class="sticky-col">ردیف</th>
@@ -1519,6 +1559,7 @@ function renderGoals() {
     const lvl = p >= 1 ? 'ok' : p > 0 ? 'warn' : 'bad';
     const remain = Math.max(target - saved, 0);
     const est = target > saved && avgNet > 0 ? Math.ceil((target - saved) / avgNet) : null;
+    const estKey = est ? addMonthKey(keyFromJ(m.today.jy, m.today.jm), est) : '';
     const badge = target > 0 && p >= 1 ? '<span class="pill ok">کامل شد</span>'
       : target > 0 && p > 0 ? `<span class="pill warn">${faPct(p)}</span>`
         : '<span class="pill soft">شروع نشده</span>';
@@ -1535,7 +1576,7 @@ function renderGoals() {
       <div class="bar thick"><span class="fill ${lvl}" style="width:${target > 0 ? Math.max(2, Math.min(100, Math.round(p * 100))) : 2}%"></span></div>
       <div class="gc-foot">
         <span>باقی‌مانده: <b>${faNum(remain)}</b> تومان</span>
-        <span>${target > 0 && saved >= target ? 'هدف کامل شد' : est ? `تخمین: <b>${faNum(est)}</b> ماه دیگر` : 'تخمین: —'}</span>
+        <span>${target > 0 && saved >= target ? 'هدف کامل شد' : est ? `تخمین تکمیل: <b>${monthKeyLabel(estKey)}</b> (${faNum(est)} ماه)` : 'تخمین تکمیل: —'}</span>
       </div>
     </div>`;
   }).join('');
@@ -1557,6 +1598,8 @@ function renderGoals() {
       const budgetW = Math.max(2, Math.round((base / scale) * 100));
       const needW = Math.max(2, Math.round((amount / scale) * 100));
       const pval = x.priority == null ? '' : String(x.priority);
+      const pri = PRIORITIES.find(([v]) => String(v) === pval);
+      const st = DECISION_STATUS.find(([v]) => v === (x.status || 'idea'));
       const guide = a.lvl === 'bad'
         ? 'خرید از توان برنامه بیشتر است. تاریخ خرید را عقب بیندازید یا روش خرید قسطی را بررسی کنید.'
         : a.lvl === 'warn'
@@ -1564,17 +1607,17 @@ function renderGoals() {
           : 'خرید با مازاد پیش‌بینی هم‌خوان است.';
       return `<article class="decision-card ${a.lvl === 'ok' ? '' : a.lvl}">
         <div class="dec-main">
-          <label class="fld"><span>تصمیم / خرید</span>${tIn(`decisions.${idx}.title`, x.title)}</label>
-          <div class="dec-row-2">
-            <label class="fld"><span>مبلغ (تومان)</span>${nIn(`decisions.${idx}.amount`, x.amount)}</label>
-            <label class="fld"><span>دسته</span>${selIn(`decisions.${idx}.category`, x.category || 'سایر', DECISION_CATEGORIES, 'text')}</label>
+          <div class="dec-head"><h4>${esc(x.title || 'بدون عنوان')}</h4></div>
+          <div class="dec-tags">
+            <span class="pill soft">${esc(x.category || 'سایر')}</span>
+            ${pri && pri[0] ? `<span class="pill info">${pri[1]}</span>` : '<span class="pill soft">بدون اولویت</span>'}
+            <span class="pill info">${st ? st[1] : 'ایده'}</span>
           </div>
-          <div class="dec-row2">
-            <label class="fld"><span>اولویت</span>${selIn(`decisions.${idx}.priority`, pval, PRIORITIES, 'priority')}</label>
-            <label class="fld"><span>وضعیت</span>${selIn(`decisions.${idx}.status`, x.status || 'idea', DECISION_STATUS, 'text')}</label>
-            <label class="fld"><span>ماه هدف</span>${tIn(`decisions.${idx}.targetMonth`, x.targetMonth, { date: true, ph: '1405-11' })}</label>
+          <div class="dec-sum">
+            <div><span>مبلغ کل</span><b>${faNum(amount)} <small>تومان</small></b></div>
+            <div><span>ماه هدف</span><b>${x.targetMonth ? esc(monthKeyLabel(x.targetMonth)) : '—'}</b></div>
           </div>
-          <label class="fld"><span>یادداشت</span>${tIn(`decisions.${idx}.note`, x.note, { ph: 'توضیح کوتاه' })}</label>
+          ${x.note ? `<div class="sim-note">${esc(x.note)}</div>` : ''}
         </div>
         <div class="dec-sim">
           <div class="sim-head"><span class="sim-lbl">اثر بر نقدینگی</span><span class="pill ${a.lvl}">${a.label}</span></div>
@@ -1585,12 +1628,33 @@ function renderGoals() {
           <div class="sim-note">${esc(a.detail)}</div>
           <div class="sim-note">${guide}</div>
           <div class="dec-actions">
+            <button class="btn small" type="button" data-action="edit-decision" data-id="${esc(x.id)}">ویرایش</button>
             <button class="btn small" type="button" data-action="decision-to-forecast" data-id="${esc(x.id)}" title="افزودن این خرید به‌عنوان هزینه در پیش‌بینی">افزودن به پیش‌بینی</button>
             <button class="btn icon ghost hover-btn" type="button" data-action="del-decision" data-id="${esc(x.id)}" title="حذف تصمیم">×</button>
           </div>
         </div>
       </article>`;
     }).join('');
+
+  const editDec = state.decisionEdit ? d.decisions.find((x) => x.id === state.decisionEdit) : null;
+  const editIdx = editDec ? d.decisions.indexOf(editDec) : -1;
+  const decModal = editIdx >= 0 ? `<div class="modal-backdrop" data-backdrop="close-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="ویرایش تصمیم خرید">
+      <div class="modal-head"><h3>ویرایش تصمیم خرید</h3><button class="btn icon ghost" type="button" data-action="close-modal" title="بستن">×</button></div>
+      <div class="modal-body">
+        <label class="fld"><span>عنوان تصمیم / خرید</span>${tIn(`decisions.${editIdx}.title`, editDec.title)}</label>
+        <div class="form-grid two-col">
+          <label class="fld"><span>مبلغ کل (تومان)</span>${nIn(`decisions.${editIdx}.amount`, editDec.amount)}</label>
+          <label class="fld"><span>ماه هدف</span>${tIn(`decisions.${editIdx}.targetMonth`, editDec.targetMonth, { date: true, ph: '1405-11' })}</label>
+          <label class="fld"><span>دسته</span>${selIn(`decisions.${editIdx}.category`, editDec.category || 'سایر', DECISION_CATEGORIES, 'text')}</label>
+          <label class="fld"><span>اولویت</span>${selIn(`decisions.${editIdx}.priority`, editDec.priority == null ? '' : String(editDec.priority), PRIORITIES, 'priority')}</label>
+          <label class="fld"><span>وضعیت</span>${selIn(`decisions.${editIdx}.status`, editDec.status || 'idea', DECISION_STATUS, 'text')}</label>
+          <label class="fld"><span>یادداشت</span>${tIn(`decisions.${editIdx}.note`, editDec.note, { ph: 'توضیح کوتاه' })}</label>
+        </div>
+      </div>
+      <div class="modal-foot"><button class="btn primary" type="button" data-action="close-modal">تمام</button></div>
+    </div>
+  </div>` : '';
 
   return `
   <div class="section-title" style="margin-top:0">اهداف پس‌انداز <span class="st-sub">درصد تحقق خودکار است</span></div>
@@ -1608,7 +1672,8 @@ function renderGoals() {
     <div class="hint">هر تصمیم با مازاد پیش‌بینی ماه هدف سنجیده می‌شود. با «افزودن به پیش‌بینی»، خرید به‌عنوان هزینه همان ماه ثبت می‌شود.</div>
     <button class="btn small" type="button" data-action="add-decision">+ تصمیم جدید</button>
   </div>
-  <div class="decision-grid">${decisionCards || '<div class="card empty" style="grid-column:1/-1">تصمیمی ثبت نشده است.</div>'}</div>`;
+  <div class="decision-grid">${decisionCards || '<div class="card empty" style="grid-column:1/-1">تصمیمی ثبت نشده است.</div>'}</div>
+  ${decModal}`;
 }
 
 /* ---------- assets, holdings, balance sheet ---------- */
@@ -1733,6 +1798,7 @@ function renderAssets() {
       <td class="num calc ${diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''}">${cur > 0 ? faNum(diff) : '—'}</td>
       <td class="num calc ${ret !== null && ret < 0 ? 'neg' : ret !== null && ret > 0 ? 'pos' : ''}">${ret !== null ? faPct(ret, 1) : '—'}</td>
       <td class="num calc">${mret !== null ? faPct(mret, 1) : '—'}</td>
+      <td>${liqIn(`holdings.${idx}.liquidity`, h.liquidity)}</td>
       <td class="cell-actions"><button class="btn icon ghost row-btn" type="button" data-action="del-holding" data-id="${esc(h.id)}" title="حذف">×</button></td>
     </tr>`;
   }).join('');
@@ -1775,7 +1841,8 @@ function renderAssets() {
       <thead>
         <tr>
           <th colspan="6" class="grp">دارایی</th>
-          <th colspan="5" class="grp">ارزش روز و بازدهی</th>
+          <th colspan="5" class="grp">بازدهی</th>
+          <th class="grp">نقدشوندگی</th>
           <th class="grp">فروش</th>
           <th rowspan="2" style="background:transparent;border-bottom:none"></th>
         </tr>
@@ -1783,10 +1850,11 @@ function renderAssets() {
           <th>نوع</th><th>نام</th><th>نماد tgju</th><th>مقدار</th><th>تاریخ خرید</th><th>مبلغ خرید (تومان)</th>
           <th class="num">قیمت روز واحد</th><th>ارزش روز / فروش (تومان)</th>
           <th class="num">سود / زیان</th><th class="num">بازده</th><th class="num">بازده ماهانه</th>
+          <th>نقدشوندگی</th>
           <th>تاریخ فروش</th>
         </tr>
       </thead>
-      <tbody>${holdingRows || '<tr><td colspan="13" class="empty">سرمایه‌گذاری ثبت نشده است.</td></tr>'}</tbody>
+      <tbody>${holdingRows || '<tr><td colspan="14" class="empty">سرمایه‌گذاری ثبت نشده است.</td></tr>'}</tbody>
     </table>
   </div>
   <div class="hint">خالص سود/زیان معاملات بسته‌شده: <b>${faNum(m.realizedNet)}</b> تومان · ارزش روز سرمایه‌گذاری‌های باز (با قیمت روز): <b>${faNum(m.openValue)}</b> تومان</div>
@@ -1867,14 +1935,15 @@ function renderRules() {
   const cardHtml = cards.map((c, idx) => {
     const cm = m.behaviorCards[idx] || { spent: 0, limit: Number(c.limit) || 0, pct: 0, keyLabel: '' };
     const over = cm.limit > 0 && cm.spent > cm.limit;
-    const lvl = over || (cm.limit > 0 && cm.pct >= 0.9) ? 'bad' : cm.limit > 0 && cm.pct >= 0.7 ? 'warn' : 'ok';
+    const wPct = cm.warn || 0.7;
+    const lvl = over || (cm.limit > 0 && cm.pct >= 0.9) ? 'bad' : cm.limit > 0 && cm.pct >= wPct ? 'warn' : 'ok';
     const remain = cm.limit - cm.spent;
     const pctW = cm.limit > 0 ? Math.max(2, Math.min(100, Math.round(cm.pct * 100))) : 2;
     const icon = CARD_ICONS[c.ledgerKey] || CARD_ICONS.default;
     const status = cm.limit <= 0 ? '<span class="pill soft">سقف تعیین نشده</span>'
       : over ? '<span class="pill bad">سقف رد شد</span>'
         : cm.pct >= 0.9 ? '<span class="pill bad">سقف نزدیک است</span>'
-          : cm.pct >= 0.7 ? '<span class="pill warn">هشدار ۷۰٪</span>'
+          : cm.pct >= wPct ? `<span class="pill warn">هشدار ${faNum(cm.warnPct)}٪</span>`
             : '<span class="pill ok">در سقف</span>';
     return `<article class="spend-card lvl-${lvl}">
       <div class="sc-head">
@@ -1890,11 +1959,12 @@ function renderRules() {
       </div>
       <div class="sc-meta">
         <span>${cm.limit > 0 ? (remain >= 0 ? `مانده سقف: <b>${faNum(remain)}</b>` : `بیش از سقف: <b>${faNum(-remain)}</b>`) : 'سقف تعیین نشده'}</span>
-        <span>${esc(cm.keyLabel)}</span>
+        <span>${esc(cm.keyLabel)} · <button class="link-btn" type="button" data-action="card-report" data-id="${esc(c.id)}">گزارش ماهانه</button></span>
       </div>
       <div class="sc-fields">
-        <label><span>بخش هزینه (ثبت مالی)</span>${selIn(`behavior.cards.${idx}.ledgerKey`, c.ledgerKey, EXPENSE_KEY_OPTIONS, 'text')}</label>
+        <label class="wide"><span>بخش هزینه (ثبت مالی)</span>${selIn(`behavior.cards.${idx}.ledgerKey`, c.ledgerKey, EXPENSE_KEY_OPTIONS, 'text')}</label>
         <label><span>سقف ماهانه (تومان)</span>${nIn(`behavior.cards.${idx}.limit`, c.limit)}</label>
+        <label><span>درصد هشدار (٪)</span>${nIn(`behavior.cards.${idx}.warnPct`, cm.warnPct)}</label>
       </div>
     </article>`;
   }).join('') + '<button class="add-tile" type="button" data-action="add-card">+ کارت جدید</button>';
@@ -1912,10 +1982,39 @@ function renderRules() {
   const totalLimit = sum(cards.map((c) => Number(c.limit) || 0));
   const totalSpent = sum(m.behaviorCards.map((c) => c.spent));
   const overCount = m.behaviorCards.filter((c) => c.limit > 0 && c.spent > c.limit).length;
-  const nearCount = m.behaviorCards.filter((c) => c.limit > 0 && c.spent <= c.limit && c.pct >= 0.7).length;
+  const nearCount = m.behaviorCards.filter((c) => c.limit > 0 && c.spent <= c.limit && c.pct >= c.warn).length;
   const warnCount = overCount + nearCount;
   const activeCount = rules.filter((r) => r.active).length;
   const spentPct = totalLimit > 0 ? totalSpent / totalLimit : 0;
+
+  const repCard = state.reportCard ? cards.find((c) => c.id === state.reportCard) : null;
+  let reportModal = '';
+  if (repCard) {
+    const rcLimit = Number(repCard.limit) || 0;
+    const rcLabel = (EXPENSE_KEY_OPTIONS.find((k) => k[0] === repCard.ledgerKey) || [null, repCard.ledgerKey || '—'])[1];
+    const rcWarn = Number(repCard.warnPct) > 0 ? Number(repCard.warnPct) / 100 : 0.7;
+    const rcRows = d.ledger.slice()
+      .sort((a, b) => parseMonthKey(b.month) - parseMonthKey(a.month))
+      .map((row) => {
+        const spent = Number((row.values || {})[repCard.ledgerKey]) || 0;
+        const pct = rcLimit > 0 ? spent / rcLimit : 0;
+        const lvl = rcLimit > 0 && spent > rcLimit ? 'bad' : pct >= 0.9 ? 'bad' : pct >= rcWarn ? 'warn' : 'ok';
+        return `<tr><td>${esc(monthKeyLabel(row.month))}</td><td class="num calc">${faNum(spent)}</td><td class="num calc">${rcLimit > 0 ? faNum(rcLimit) : '—'}</td><td class="num calc">${rcLimit > 0 ? faPct(pct) : '—'}</td><td><span class="pill ${lvl}">${rcLimit <= 0 ? 'بدون سقف' : spent > rcLimit ? 'رد شد' : pct >= 0.9 ? 'نزدیک سقف' : pct >= rcWarn ? 'هشدار' : 'امن'}</span></td></tr>`;
+      }).join('');
+    reportModal = `<div class="modal-backdrop" data-backdrop="close-modal">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="گزارش ماهانه کارت هزینه">
+        <div class="modal-head"><h3>گزارش ماهانه «${esc(repCard.title)}»</h3><button class="btn icon ghost" type="button" data-action="close-modal" title="بستن">×</button></div>
+        <div class="modal-body">
+          <div class="hint" style="margin:0">بخش هزینه: <b>${esc(rcLabel)}</b> · سقف ماهانه: <b>${faNum(rcLimit)}</b> تومان · آستانه هشدار: <b>${faNum(Math.round(rcWarn * 100))}٪</b></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>ماه</th><th class="num">مصرف</th><th class="num">سقف</th><th class="num">درصد</th><th>وضعیت</th></tr></thead>
+            <tbody>${rcRows || '<tr><td colspan="5" class="empty">ماهی در ثبت مالی نیست.</td></tr>'}</tbody>
+          </table></div>
+        </div>
+        <div class="modal-foot"><button class="btn primary" type="button" data-action="close-modal">بستن</button></div>
+      </div>
+    </div>`;
+  }
 
   return `
   <div class="grid three" style="margin-bottom:4px">
@@ -1944,7 +2043,8 @@ function renderRules() {
   <div class="page-head" style="margin-top:10px;max-width:820px">
     <div class="hint">قانون‌ها یادآوری‌اند؛ برنامه خودکار جلوی خرج را نمی‌گیرد. حذف قانون با تایید انجام می‌شود.</div>
     <button class="btn small" type="button" data-action="add-rule">+ افزودن قانون</button>
-  </div>`;
+  </div>
+  ${reportModal}`;
 }
 
 /* ---------- income history ---------- */
@@ -2057,6 +2157,18 @@ function renderNav() {
   </button>`).join('');
 }
 
+function renderTopbarRange() {
+  if (!topbarRangeEl) return;
+  if (state.tab !== 'forecast' || !state.data) { topbarRangeEl.innerHTML = ''; return; }
+  const months = (state.data.forecast && state.data.forecast.months) || [];
+  topbarRangeEl.innerHTML = `
+    <label class="tr-field"><span>شروع از ماه</span>
+      <input class="in" data-range="start" dir="ltr" autocomplete="off" placeholder="1405-09" value="${esc(months[0] || '')}"></label>
+    <label class="tr-field"><span>پایان تا ماه</span>
+      <input class="in" data-range="end" dir="ltr" autocomplete="off" placeholder="1406-01" value="${esc(months[months.length - 1] || '')}"></label>
+    <button class="btn small" type="button" data-action="forecast-range-auto">از امروز تا پایان فروردین سال بعد</button>`;
+}
+
 function renderActive(preserveScroll = false) {
   if (!state.data) return;
   const scrolls = {};
@@ -2078,6 +2190,7 @@ function renderActive(preserveScroll = false) {
       if (s) { el.scrollLeft = s[0]; el.scrollTop = s[1]; }
     });
   }
+  renderTopbarRange();
 }
 
 /* ---------- editing state ---------- */
@@ -2270,6 +2383,23 @@ function handleAction(action, data) {
       state.openLedger[data.id] = !state.openLedger[data.id];
       renderActive(true);
       return;
+    case 'fc-mobile-month':
+      state.fcMobileMonth = Number(data.index) || 0;
+      renderActive(true);
+      return;
+    case 'edit-decision':
+      state.decisionEdit = data.id;
+      renderActive(true);
+      return;
+    case 'close-modal':
+      state.decisionEdit = null;
+      state.reportCard = null;
+      renderActive(true);
+      return;
+    case 'card-report':
+      state.reportCard = data.id;
+      renderActive(true);
+      return;
     case 'toggle-fc-group':
       state.collapsed[data.group] = !state.collapsed[data.group];
       renderActive(true);
@@ -2287,6 +2417,7 @@ function handleAction(action, data) {
       const newId = uid('led');
       d.ledger.unshift({ id: newId, month: keyToStr(key), values });
       state.openLedger[newId] = true;
+      state.flashLedger = newId;
       sortLedger();
       break;
     }
@@ -2356,12 +2487,16 @@ function handleAction(action, data) {
       if (!confirm('این بدهی حذف شود؟')) return;
       removeById(d.debts, data.id);
       break;
-    case 'add-decision':
-      d.decisions.push({ id: uid('dec'), title: 'تصمیم جدید', amount: 0, priority: null, status: 'idea', category: 'سایر', targetMonth: '', note: '' });
+    case 'add-decision': {
+      const id = uid('dec');
+      d.decisions.push({ id, title: 'تصمیم جدید', amount: 0, priority: null, status: 'idea', category: 'سایر', targetMonth: '', note: '' });
+      state.decisionEdit = id;
       break;
+    }
     case 'del-decision':
       if (!confirm('این تصمیم حذف شود؟')) return;
       removeById(d.decisions, data.id);
+      if (state.decisionEdit === data.id) state.decisionEdit = null;
       break;
     case 'decision-to-forecast': {
       const dec = d.decisions.find((x) => x.id === data.id);
@@ -2402,7 +2537,7 @@ function handleAction(action, data) {
       removeById(d.balanceSheet.incomes, data.id);
       break;
     case 'add-holding':
-      d.holdings.push({ id: uid('hold'), type: 'سهام', name: '', qty: 0, buyDate: '', buyAmount: 0, currentValue: 0, sellDate: '', symbol: '', priceAt: null, priceTitle: '' });
+      d.holdings.push({ id: uid('hold'), type: 'سهام', name: '', qty: 0, buyDate: '', buyAmount: 0, currentValue: 0, sellDate: '', symbol: '', priceAt: null, priceTitle: '', liquidity: 'mid' });
       break;
     case 'del-holding':
       if (!confirm('این ردیف سرمایه‌گذاری حذف شود؟')) return;
@@ -2418,7 +2553,7 @@ function handleAction(action, data) {
       if (importFileEl) { importFileEl.value = ''; importFileEl.click(); }
       return;
     case 'add-card':
-      d.behavior.cards.push({ id: uid('card'), title: 'کارت جدید', ledgerKey: 'other', limit: 0 });
+      d.behavior.cards.push({ id: uid('card'), title: 'کارت جدید', ledgerKey: 'other', limit: 0, warnPct: 70 });
       break;
     case 'del-card':
       if (!confirm('این کارت حذف شود؟')) return;
@@ -2544,6 +2679,8 @@ function bindEvents() {
     if (!b) return;
     if (state.tab === b.dataset.tab) return;
     state.tab = b.dataset.tab;
+    state.decisionEdit = null;
+    state.reportCard = null;
     renderNav();
     renderActive();
     window.scrollTo({ top: 0 });
@@ -2558,13 +2695,25 @@ function bindEvents() {
     setDirty(true);
   });
 
+  const onRange = (rangeEl) => {
+    if (!rangeEl) return;
+    const f = state.data.forecast;
+    const start = rangeEl.dataset.range === 'start' ? rangeEl.value : (f.months[0] || '');
+    const end = rangeEl.dataset.range === 'end' ? rangeEl.value : (f.months[f.months.length - 1] || '');
+    setForecastRange(start, end);
+  };
+  if (topbarRangeEl) {
+    topbarRangeEl.addEventListener('change', (e) => onRange(e.target.closest('[data-range]')));
+    topbarRangeEl.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-action]');
+      if (b) handleAction(b.dataset.action, b.dataset);
+    });
+  }
+
   view.addEventListener('change', async (e) => {
     const rangeEl = e.target.closest('[data-range]');
     if (rangeEl) {
-      const f = state.data.forecast;
-      const start = rangeEl.dataset.range === 'start' ? rangeEl.value : (f.months[0] || '');
-      const end = rangeEl.dataset.range === 'end' ? rangeEl.value : (f.months[f.months.length - 1] || '');
-      setForecastRange(start, end);
+      onRange(rangeEl);
       return;
     }
     const el = e.target.closest('[data-path]');
@@ -2584,6 +2733,11 @@ function bindEvents() {
   });
 
   view.addEventListener('click', (e) => {
+    const bd = e.target.closest('[data-backdrop]');
+    if (bd && e.target === bd) {
+      handleAction(bd.dataset.backdrop, bd.dataset);
+      return;
+    }
     const b = e.target.closest('[data-action]');
     if (!b) return;
     handleAction(b.dataset.action, b.dataset);
@@ -2604,6 +2758,11 @@ function bindEvents() {
     if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 's') {
       e.preventDefault();
       if (state.dirty && !state.saving) save();
+    }
+    if (e.key === 'Escape' && (state.decisionEdit || state.reportCard)) {
+      state.decisionEdit = null;
+      state.reportCard = null;
+      renderActive(true);
     }
   });
 
@@ -2650,6 +2809,7 @@ async function init() {
   mobileNavEl = document.getElementById('mobile-nav');
   titleEl = document.getElementById('page-title');
   infoEl = document.getElementById('page-info');
+  topbarRangeEl = document.getElementById('topbar-range');
   const todayChip = document.getElementById('today-chip');
   const sideDate = document.getElementById('side-date');
   const todayTxt = `امروز: ${jalaliFullToday()}`;

@@ -6,16 +6,16 @@
   "priceToman": 24838400,
   "priceDate": "1405/09/29",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T09:42:20.569Z"
+  "fetchedAt": "2026-12-21T10:07:00.849Z"
  },
  "price_dollar_rl": {
   "symbol": "price_dollar_rl",
   "title": "دلار آزاد",
-  "priceRial": 2875000,
-  "priceToman": 287500,
-  "priceDate": "1405/09/28",
+  "priceRial": 2872900,
+  "priceToman": 287290,
+  "priceDate": "1405/09/29",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T09:42:20.635Z"
+  "fetchedAt": "2026-12-21T10:07:00.913Z"
  },
  "gerami": {
   "symbol": "gerami",
@@ -24,25 +24,16 @@
   "priceToman": 36000000,
   "priceDate": "1405/09/29",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T09:42:20.648Z"
+  "fetchedAt": "2026-12-21T10:07:00.925Z"
  },
  "price_eur": {
   "symbol": "price_eur",
   "title": "یورو",
-  "priceRial": 3093400,
-  "priceToman": 309340,
-  "priceDate": "1405/09/28",
+  "priceRial": 3105000,
+  "priceToman": 310500,
+  "priceDate": "1405/09/29",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T09:42:20.662Z"
- },
- "sekee": {
-  "symbol": "sekee",
-  "title": "سکه امامی",
-  "priceRial": 2516600000,
-  "priceToman": 251660000,
-  "priceDate": "1405/09/28",
-  "source": "tgju.org",
-  "fetchedAt": "2026-12-21T09:42:20.670Z"
+  "fetchedAt": "2026-12-21T10:07:00.933Z"
  },
  "mesghal": {
   "symbol": "mesghal",
@@ -51,6 +42,15 @@
   "priceToman": 107597000,
   "priceDate": "1405/09/29",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T09:42:20.674Z"
+  "fetchedAt": "2026-12-21T10:07:00.969Z"
+ },
+ "sekee": {
+  "symbol": "sekee",
+  "title": "سکه امامی",
+  "priceRial": 2489200000,
+  "priceToman": 248920000,
+  "priceDate": "1405/09/29",
+  "source": "tgju.org",
+  "fetchedAt": "2026-12-21T10:07:00.973Z"
  }
 }
