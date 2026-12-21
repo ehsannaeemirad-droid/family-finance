@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مدیریت مالی خانواده — طراحی داشبورد</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f4f1ea; --panel:#fffdf8; --ink:#1c2b2d; --muted:#6b7a7c;
+    --line:#e3ddd0; --green:#2f6f5e; --green-soft:#e4efe9;
+    --amber:#c9842a; --amber-soft:#f8ecd9; --red:#b5453a; --red-soft:#f8e3df;
+    --navy:#20364a; --teal:#2f6f5e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Vazirmatn",Tahoma,sans-serif;line-height:1.6;font-size:14px}
+  .wrap{max-width:1240px;margin:0 auto;padding:28px 20px 60px}
+  header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:22px}
+  h1{font-size:24px;font-weight:800;margin:0}
+  .sub{color:var(--muted);font-size:13px}
+  .badge{background:var(--navy);color:#fff;border-radius:999px;padding:5px 14px;font-size:12px;font-weight:500}
+  .grid{display:grid;gap:16px}
+  .kpis{grid-template-columns:repeat(3,1fr)}
+  .two{grid-template-columns:1.5fr 1fr}
+  .three{grid-template-columns:repeat(3,1fr)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px;
+    box-shadow:0 1px 0 rgba(28,43,45,.03)}
+  .card h2{font-size:13px;font-weight:500;color:var(--muted);margin:0 0 8px}
+  .big{font-size:28px;font-weight:800;letter-spacing:-.5px}
+  .unit{font-size:12px;font-weight:400;color:var(--muted);margin-right:4px}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px}
+  .pill{display:inline-block;font-size:11px;padding:2px 9px;border-radius:999px;font-weight:500}
+  .pill.ok{background:var(--green-soft);color:var(--green)}
+  .pill.warn{background:var(--amber-soft);color:var(--amber)}
+  .pill.bad{background:var(--red-soft);color:var(--red)}
+  .bar{height:8px;background:#ece7db;border-radius:99px;overflow:hidden;margin-top:10px}
+  .bar span{display:block;height:100%;border-radius:99px;background:var(--teal)}
+  .section-title{font-size:15px;font-weight:700;margin:26px 0 12px;display:flex;align-items:center;gap:8px}
+  .section-title::before{content:"";width:6px;height:18px;border-radius:3px;background:var(--teal)}
+  .card h3{font-size:14px;font-weight:700;margin:0 0 12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{font-weight:500;color:var(--muted);text-align:right;padding:6px 0;border-bottom:1px solid var(--line)}
+  td{padding:8px 0;border-bottom:1px dashed var(--line)}
+  tr:last-child td{border-bottom:none}
+  .num{font-variant-numeric:tabular-nums;font-weight:500}
+  .list{list-style:none;padding:0;margin:0}
+  .list li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+  .list li:last-child{border-bottom:none}
+  .alert{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px dashed var(--line);font-size:13px}
+  .alert:last-child{border-bottom:none}
+  .dot{width:8px;height:8px;border-radius:50%;margin-top:7px;flex:none}
+  .dot.bad{background:var(--red)} .dot.warn{background:var(--amber)} .dot.ok{background:var(--green)}
+  svg{width:100%;height:auto;display:block}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:5px;vertical-align:middle}
+  .foot{margin-top:26px;font-size:12px;color:var(--muted);text-align:center}
+  @media(max-width:960px){.kpis{grid-template-columns:repeat(2,1fr)}.two,.three{grid-template-columns:1fr}}
+  @media(max-width:560px){.kpis{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>مدیریت مالی خانواده</h1>
+      <div class="sub">پیش‌نمای طراحی داشبورد — داده‌های واقعی فایل اکسل</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="badge">اسفند ۱۴۰۵</span>
+      <span class="badge" style="background:var(--teal)">پیش‌نمایش</span>
+    </div>
+  </header>
+
+  <!-- KPI cards: the 9 dashboard questions -->
+  <div class="grid kpis">
+    <div class="card">
+      <h2>درآمد ماه (منا + احسان)</h2>
+      <div class="big">۱۱۰<span class="unit">میلیون</span></div>
+      <div class="hint">منا ۶۰ · احسان ۵۰</div>
+    </div>
+    <div class="card">
+      <h2>وابستگی مالی به منا</h2>
+      <div class="big">۵۴٪</div>
+      <div class="bar"><span style="width:54%"></span></div>
+      <div class="hint">سهم منا از کل درآمد</div>
+    </div>
+    <div class="card">
+      <h2>نسبت جریان نقدی</h2>
+      <div class="big">۱٫۴۲<span class="unit">×</span></div>
+      <div class="hint">درآمد ۲۵ · تعهدات ماهانه ۱۷٫۶ میلیون تومان</div>
+    </div>
+    <div class="card">
+      <h2>سپر مالی (۳ ماه)</h2>
+      <div class="big">۰<span class="unit">از ۹۰ میلیون</span></div>
+      <div class="bar"><span style="width:2%;background:var(--red)"></span></div>
+      <div class="hint"><span class="pill bad">هنوز شروع نشده</span></div>
+    </div>
+    <div class="card">
+      <h2>تحقق برنامه و اهداف</h2>
+      <div class="big">۰٪</div>
+      <div class="bar"><span style="width:1%;background:var(--amber)"></span></div>
+      <div class="hint"><span class="pill warn">۳ هدف ثبت شده، ۰ محقق شده</span></div>
+    </div>
+    <div class="card">
+      <h2>سلامت مالی (شاخص غفاری)</h2>
+      <div class="big">—</div>
+      <div class="hint"><span class="pill warn">در نسخه ۱ محاسبه نمی‌شود؛ فرمول هنوز تعیین نشده</span></div>
+    </div>
+  </div>
+
+  <!-- Forecast -->
+  <div class="section-title">پیش‌بینی جریان نقدی پیش رو</div>
+  <div class="grid two">
+    <div class="card">
+      <h3>مازاد ماهانه و مازاد تجمیعی (خرداد تا اسفند)</h3>
+      <svg viewBox="0 0 620 230" role="img" aria-label="نمودار جریان نقدی">
+        <!-- grid -->
+        <g stroke="#e3ddd0" stroke-width="1">
+          <line x1="40" y1="30" x2="600" y2="30"/>
+          <line x1="40" y1="85" x2="600" y2="85"/>
+          <line x1="40" y1="140" x2="600" y2="140"/>
+          <line x1="40" y1="195" x2="600" y2="195"/>
+        </g>
+        <g fill="#6b7a7c" font-size="10" font-family="Vazirmatn,Tahoma">
+          <text x="34" y="34" text-anchor="end">۳۰۰</text>
+          <text x="34" y="89" text-anchor="end">۲۰۰</text>
+          <text x="34" y="144" text-anchor="end">۱۰۰</text>
+          <text x="34" y="199" text-anchor="end">۰</text>
+        </g>
+        <!-- monthly net bars (0..75.1), scale 165px = 100 -->
+        <g fill="#2f6f5e" opacity=".35">
+          <rect x="58"  y="184" width="30" height="11"/>
+          <rect x="113" y="184" width="30" height="11"/>
+          <rect x="168" y="170" width="30" height="25"/>
+          <rect x="223" y="71"  width="30" height="124"/>
+          <rect x="278" y="154" width="30" height="41"/>
+          <rect x="333" y="154" width="30" height="41"/>
+          <rect x="388" y="154" width="30" height="41"/>
+          <rect x="443" y="88"  width="30" height="107"/>
+          <rect x="498" y="145" width="30" height="50"/>
+          <rect x="553" y="163" width="30" height="32"/>
+        </g>
+        <!-- cumulative line: 6.7,13.6,28.5,103.6,128.7,153.8,178.9,244,274.1,293.2 -->
+        <polyline fill="none" stroke="#20364a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"
+          points="73,191 128,187 183,178 238,133 293,118 348,103 403,88 458,49 513,31 568,19"/>
+        <g fill="#20364a">
+          <circle cx="73" cy="191" r="4"/><circle cx="128" cy="187" r="4"/><circle cx="183" cy="178" r="4"/>
+          <circle cx="238" cy="133" r="4"/><circle cx="293" cy="118" r="4"/><circle cx="348" cy="103" r="4"/>
+          <circle cx="403" cy="88" r="4"/><circle cx="458" cy="49" r="4"/><circle cx="513" cy="31" r="4"/>
+          <circle cx="568" cy="19" r="4"/>
+        </g>
+        <!-- month labels -->
+        <g fill="#6b7a7c" font-size="11" font-family="Vazirmatn,Tahoma" text-anchor="middle">
+          <text x="73" y="216">خرداد</text><text x="128" y="216">تیر</text><text x="183" y="216">مرداد</text>
+          <text x="238" y="216">شهریور</text><text x="293" y="216">مهر</text><text x="348" y="216">آبان</text>
+          <text x="403" y="216">آذر</text><text x="458" y="216">دی</text><text x="513" y="216">بهمن</text>
+          <text x="568" y="216">اسفند</text>
+        </g>
+      </svg>
+      <div class="legend">
+        <span><i style="background:#2f6f5e;opacity:.4"></i>مازاد ماه</span>
+        <span><i style="background:#20364a"></i>مازاد تجمیعی</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>خلاصه برنامه</h3>
+      <ul class="list">
+        <li><span>جمع هزینه ماهانه</span><span class="num">۲۵٫۱ ← ۶۲٫۹</span></li>
+        <li><span>جمع درآمد ماهانه</span><span class="num">۳۱٫۸ ← ۸۲</span></li>
+        <li><span>مازاد شهریور (اوج)</span><span class="num">۷۵٫۱</span></li>
+        <li><span>مازاد تجمیعی اسفند</span><span class="num">۲۹۳٫۲</span></li>
+        <li><span>پس‌انداز برنامه‌ریزی‌شده</span><span class="num">۹۶ (سپر ۴۰ + کودک ۴۰ + بازنشستگی ۱۶)</span></li>
+      </ul>
+      <div class="hint">همه اعداد به میلیون. پس‌انداز برنامه‌ریزی‌شده با «تحقق برنامه» مقایسه می‌شود.</div>
+    </div>
+  </div>
+
+  <div class="section-title">تعهدات، اهداف و تصمیم‌ها</div>
+  <div class="grid three">
+    <div class="card">
+      <h3>وام و اقساط جاری</h3>
+      <table>
+        <tr><th>مورد</th><th>قسط</th><th>باقی‌مانده</th></tr>
+        <tr><td>مسکن</td><td class="num">۹۰۳</td><td class="num">۴۰ قسط</td></tr>
+        <tr><td>وام شرکت</td><td class="num">۱٬۳۹۰</td><td class="num">۱۷</td></tr>
+        <tr><td>مهر</td><td class="num">۳٬۰۰۰</td><td class="num">۱۰</td></tr>
+        <tr><td>بیمه بدنه</td><td class="num">۴۰۰</td><td class="num">۱۰</td></tr>
+        <tr><td>شخص ثالث</td><td class="num">۱٬۰۰۰</td><td class="num">۶</td></tr>
+        <tr><td>شارژ ساختمان</td><td class="num">۶۵۰</td><td class="num">۱۲</td></tr>
+        <tr><td>بیمه احسان</td><td class="num">۲٬۳۰۰</td><td class="num">۹</td></tr>
+      </table>
+      <div class="hint">جمع باقی‌مانده: <b class="num">۱۲۸٫۲۵ میلیون تومان</b>. قسط بعدی مسکن: ۱۴۰۵/۰۵/۱۱</div>
+    </div>
+    <div class="card">
+      <h3>اهداف و بدهی‌ها</h3>
+      <table>
+        <tr><th>هدف</th><th>مبلغ</th><th>وضعیت</th></tr>
+        <tr><td>سپر مالی سه ماه</td><td class="num">۹۰</td><td><span class="pill bad">۰٪</span></td></tr>
+        <tr><td>پس‌انداز تولد کودک</td><td class="num">۳۰</td><td><span class="pill bad">۰٪</span></td></tr>
+        <tr><td>بیمه من</td><td class="num">—</td><td><span class="pill warn">تعیین نشده</span></td></tr>
+      </table>
+      <h3 style="margin-top:16px">بدهی به افراد</h3>
+      <ul class="list">
+        <li><span>مسعود جون</span><span class="num">۱۰</span></li>
+        <li><span>عصمت جون</span><span class="num">۳۰</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>تصمیم‌های پیش رو (اولویت‌دار)</h3>
+      <ul class="list">
+        <li><span>ایمپلنت دندان</span><span><span class="pill bad">اولویت ۱</span></span></li>
+        <li><span>پزشک</span><span><span class="pill bad">اولویت ۱</span></span></li>
+        <li><span>لامپ</span><span class="num">۱٬۰۰۰ <span class="pill warn">۳</span></span></li>
+        <li><span>دزدگیر ماشین</span><span class="num">۲٬۰۰۰ <span class="pill warn">۳</span></span></li>
+        <li><span>قفل کاپوت</span><span class="num">۲٬۰۰۰ <span class="pill warn">۳</span></span></li>
+        <li><span>دوربین عقب ماشین</span><span class="num">۴٬۰۰۰ <span class="pill warn">۳</span></span></li>
+      </ul>
+      <div class="hint">در سیستم جدید، هر تصمیم با «آیا الان توانش را داریم؟» سنجیده می‌شود.</div>
+    </div>
+  </div>
+
+  <div class="section-title">هشدارها و کیفیت داده</div>
+  <div class="grid two">
+    <div class="card">
+      <h3>هشدارهای فایل فعلی</h3>
+      <div class="alert"><span class="dot bad"></span><div>فرمول خراب در ثبت مالی: <b>G32 = #VALUE!</b> و لینک خراب <b>L32 = 0</b>.</div></div>
+      <div class="alert"><span class="dot bad"></span><div>ماه‌های ۱۴۰۴ و ۱۴۰۵ در ثبت مالی خالی یا صفر هستند؛ پس میانگین ۳ ماهه و تحقق برنامه درست نیست.</div></div>
+      <div class="alert"><span class="dot warn"></span><div>نام‌های تعریف‌شده <b>average</b> و <b>maintable</b> به <b>#REF!</b> وصل هستند.</div></div>
+      <div class="alert"><span class="dot warn"></span><div>واحد پول یکسان نیست: ثبت مالی و پیش‌بینی «میلیون» هستند، ترازنامه و کارت وام «ریال».</div></div>
+      <div class="alert"><span class="dot bad"></span><div>اطلاعات حساس در فایل است: شماره کارت، شبا، شماره حساب و یک رمز عبور به‌صورت متن ساده.</div></div>
+    </div>
+    <div class="card">
+      <h3>اقدام‌های پیشنهادی این ماه</h3>
+      <div class="alert"><span class="dot bad"></span><div>سپر مالی هنوز صفر است. از شهریور ماه ۵ میلیون در ماه در برنامه هست؛ ثبت آن را شروع کنید.</div></div>
+      <div class="alert"><span class="dot warn"></span><div>نسبت تعهدات به درآمد در ترازنامه ۷۰٪ است. قبل از تصمیم‌های اولویت ۳، قسط‌ها را بررسی کنید.</div></div>
+      <div class="alert"><span class="dot warn"></span><div>موجودی طلا (دستبند و زنجیر) ارزش‌گذاری نشده است. ارزش روز را وارد کنید تا بازده سبد کامل شود.</div></div>
+      <div class="alert"><span class="dot ok"></span><div>درآمد ۲٫۲ برابر خط فقر است؛ درآمد ماهانه را ثبت کنید تا روند دیده شود.</div></div>
+      <div class="alert"><span class="dot ok"></span><div>معامله‌های بسته‌شده سرمایه‌گذاری: +۲۰٪ و −۷٫۱٪ در ۳ ماه؛ خالص −۱٫۷ میلیون.</div></div>
+    </div>
+  </div>
+
+  <div class="foot">پیش‌نمای طراحی — همه اعداد از فایل «Family Financial Management.xlsx» گرفته شده‌اند.</div>
+</div>
+</body>
+</html>

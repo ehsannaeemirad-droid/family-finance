@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f2a26">
+<title>مدیریت مالی خانواده</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">مدیریت مالی خانواده</div>
+        <div class="brand-sub">نسخه ۲ · واحد: تومان</div>
+      </div>
+    </div>
+    <nav id="nav" class="nav" aria-label="بخش‌ها"></nav>
+    <div class="side-foot">
+      همه مبالغ به <b>تومان</b> است.<br>
+      هر عددی را می‌توانید ویرایش کنید و با دکمه «ذخیره تغییرات» نگه دارید.
+      <div class="side-date" id="side-date"></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-main">
+        <div class="logo mobile-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>
+        </div>
+        <div>
+          <h1 id="page-title">داشبورد مالی</h1>
+          <div class="sub" id="page-sub"></div>
+        </div>
+      </div>
+      <div class="save-box">
+        <div class="today-chip" id="today-chip"></div>
+        <span id="save-state" class="save-state clean"></span>
+        <button id="save-btn" class="btn primary" type="button" disabled>ذخیره تغییرات</button>
+      </div>
+    </header>
+    <div id="view" class="view"></div>
+  </main>
+
+  <nav id="mobile-nav" class="mobile-nav" aria-label="بخش‌ها"></nav>
+</div>
+<input type="file" id="import-file" accept=".json,application/json" hidden>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

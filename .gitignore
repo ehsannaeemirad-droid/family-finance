@@ -1,0 +1,16 @@
+# local working data (personal) — the app recreates it from the private seed when present
+app/data/db.json
+app/data/db.json.tmp
+app/data/seed.private.json
+
+# source workbook (not committed: it contains private numbers and secrets)
+*.xlsx
+~$*.xlsx
+
+# temp / tooling
+.freebuff/
+node_modules/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,56 @@
+{
+ "geram18": {
+  "symbol": "geram18",
+  "title": "طلای 18 عیار / 750",
+  "priceRial": 252027000,
+  "priceToman": 25202700,
+  "priceDate": "1405/09/28",
+  "source": "tgju.org",
+  "fetchedAt": "2026-12-21T06:37:03.403Z"
+ },
+ "price_dollar_rl": {
+  "symbol": "price_dollar_rl",
+  "title": "دلار آزاد",
+  "priceRial": 2875000,
+  "priceToman": 287500,
+  "priceDate": "1405/09/28",
+  "source": "tgju.org",
+  "fetchedAt": "2026-12-21T06:37:03.449Z"
+ },
+ "sekee": {
+  "symbol": "sekee",
+  "title": "سکه امامی",
+  "priceRial": 2516600000,
+  "priceToman": 251660000,
+  "priceDate": "1405/09/28",
+  "source": "tgju.org",
+  "fetchedAt": "2026-12-21T06:37:03.485Z"
+ },
+ "gerami": {
+  "symbol": "gerami",
+  "title": "سکه گرمی",
+  "priceRial": 360000000,
+  "priceToman": 36000000,
+  "priceDate": "1405/09/29",
+  "source": "tgju.org",
+  "fetchedAt": "2026-12-21T06:37:04.004Z"
+ },
+ "price_eur": {
+  "symbol": "price_eur",
+  "title": "یورو",
+  "priceRial": 3093400,
+  "priceToman": 309340,
+  "priceDate": "1405/09/28",
+  "source": "tgju.org",
+  "fetchedAt": "2026-12-21T06:37:04.027Z"
+ },
+ "mesghal": {
+  "symbol": "mesghal",
+  "title": "مثقال",
+  "priceRial": 1075970000,
+  "priceToman": 107597000,
+  "priceDate": "1405/09/29",
+  "source": "tgju.org",
+  "fetchedAt": "2026-12-21T06:37:04.043Z"
+ }
+}

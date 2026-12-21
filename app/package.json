@@ -1,0 +1,12 @@
+{
+  "name": "family-finance",
+  "version": "2.0.0",
+  "private": true,
+  "description": "مدیریت مالی خانواده — وب‌اپ محلی فارسی با واحد تومان، قیمت روز tgju و پیش‌بینی جریان نقدی",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "python tools/extract_seed.py",
+    "migrate": "node tools/migrate_v2.js",
+    "build:pages": "node tools/build_pages.js"
+  }
+}
