@@ -2,11 +2,11 @@
  "geram18": {
   "symbol": "geram18",
   "title": "طلای 18 عیار / 750",
-  "priceRial": 252027000,
-  "priceToman": 25202700,
-  "priceDate": "1405/09/28",
+  "priceRial": 248384000,
+  "priceToman": 24838400,
+  "priceDate": "1405/09/29",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T06:37:03.403Z"
+  "fetchedAt": "2026-12-21T09:42:20.569Z"
  },
  "price_dollar_rl": {
   "symbol": "price_dollar_rl",
@@ -15,16 +15,7 @@
   "priceToman": 287500,
   "priceDate": "1405/09/28",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T06:37:03.449Z"
- },
- "sekee": {
-  "symbol": "sekee",
-  "title": "سکه امامی",
-  "priceRial": 2516600000,
-  "priceToman": 251660000,
-  "priceDate": "1405/09/28",
-  "source": "tgju.org",
-  "fetchedAt": "2026-12-21T06:37:03.485Z"
+  "fetchedAt": "2026-12-21T09:42:20.635Z"
  },
  "gerami": {
   "symbol": "gerami",
@@ -33,7 +24,7 @@
   "priceToman": 36000000,
   "priceDate": "1405/09/29",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T06:37:04.004Z"
+  "fetchedAt": "2026-12-21T09:42:20.648Z"
  },
  "price_eur": {
   "symbol": "price_eur",
@@ -42,7 +33,16 @@
   "priceToman": 309340,
   "priceDate": "1405/09/28",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T06:37:04.027Z"
+  "fetchedAt": "2026-12-21T09:42:20.662Z"
+ },
+ "sekee": {
+  "symbol": "sekee",
+  "title": "سکه امامی",
+  "priceRial": 2516600000,
+  "priceToman": 251660000,
+  "priceDate": "1405/09/28",
+  "source": "tgju.org",
+  "fetchedAt": "2026-12-21T09:42:20.670Z"
  },
  "mesghal": {
   "symbol": "mesghal",
@@ -51,6 +51,6 @@
   "priceToman": 107597000,
   "priceDate": "1405/09/29",
   "source": "tgju.org",
-  "fetchedAt": "2026-12-21T06:37:04.043Z"
+  "fetchedAt": "2026-12-21T09:42:20.674Z"
  }
 }

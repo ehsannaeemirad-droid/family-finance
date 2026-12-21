@@ -43,6 +43,40 @@ const EXPENSE_KEYS = ['loan_installment', 'lending', 'charity', 'ehsan_business'
   'other', 'fun', 'mona_personal', 'ehsan_personal', 'car', 'home'];
 const EXPENSE_KEY_OPTIONS = LEDGER_GROUPS.find((g) => g.label === 'هزینه').keys;
 
+const LEDGER_SECTIONS = [
+  {
+    label: 'درآمد', tone: 'income',
+    keys: [['mona_income', 'درآمد منا'], ['ehsan_income', 'درآمد احسان'], ['other_income', 'سایر درآمد']],
+  },
+  {
+    label: 'هزینه‌های زندگی', tone: 'expense',
+    keys: [['home', 'منزل'], ['car', 'ماشین'], ['fun', 'تفریحات'], ['mona_personal', 'شخصی منا'], ['ehsan_personal', 'شخصی احسان']],
+  },
+  {
+    label: 'اقساط و بدهی‌ها', tone: 'debt',
+    keys: [['loan_installment', 'اقساط وام'], ['debt_repay', 'پس دادن قرض'], ['lending', 'قرض دادن'],
+      ['charity', 'کمک و خیریه'], ['ehsan_business', 'کسب‌وکار احسان'], ['other', 'سایر']],
+  },
+  {
+    label: 'سرمایه‌گذاری و تأمین مالی', tone: 'finance',
+    keys: [['investment', 'سرمایه‌گذاری'], ['asset_sale', 'برداشت سرمایه'], ['borrowing', 'قرض گرفتن'], ['finance', 'تأمین مالی']],
+  },
+];
+const LIVING_KEYS = ['home', 'car', 'fun', 'mona_personal', 'ehsan_personal'];
+const DEBT_KEYS = ['loan_installment', 'debt_repay', 'lending', 'charity', 'ehsan_business', 'other'];
+const FINANCE_KEYS = ['investment', 'asset_sale', 'borrowing', 'finance'];
+
+const CARD_ICONS = {
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  car: '<path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="16" width="18" height="4" rx="1.5"/><circle cx="7" cy="19.5" r="1"/><circle cx="17" cy="19.5" r="1"/>',
+  fun: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14s1.3 2 3.5 2 3.5-2 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  mona_personal: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
+  ehsan_personal: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
+  charity: '<path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 7.6 4 4 0 0 1 19 10.5c0 5.1-7 9.5-7 9.5z"/>',
+  default: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+};
+const DONUT_COLORS = ['#0f766e', '#2563eb', '#d97706', '#7c3aed', '#e11d48', '#64748b'];
+
 const TABS = [
   {
     id: 'dashboard', label: 'داشبورد', short: 'خانه', title: 'داشبورد مالی',
@@ -106,9 +140,10 @@ const state = {
   data: null, tab: 'dashboard', dirty: false, saving: false,
   selectedLoan: null, quotes: {}, quoteErrors: {}, priceBusy: false, priceAt: null,
   static: false, pricesFile: null,
+  openLedger: {}, ledgerInit: false, collapsed: {}, forecastView: 'table',
 };
 
-let view, saveBtn, saveStateEl, toastEl, navEl, mobileNavEl, titleEl, subEl, toastTimer, importFileEl;
+let view, saveBtn, saveStateEl, toastEl, navEl, mobileNavEl, titleEl, infoEl, toastTimer, importFileEl;
 
 /* ---------- small helpers ---------- */
 const sum = (arr) => arr.reduce((s, x) => s + (Number(x) || 0), 0);
@@ -374,7 +409,8 @@ function reminderBadge(days) {
 /* ---------- input builders ---------- */
 function nIn(path, value, opts = {}) {
   const v = Number.isFinite(Number(value)) ? Math.round(Number(value)) : 0;
-  return `<input class="in num" inputmode="numeric" autocomplete="off" data-path="${path}" data-kind="int" value="${v}">`;
+  const cls = opts.cls ? ` ${opts.cls}` : '';
+  return `<input class="in num${cls}" inputmode="numeric" autocomplete="off" data-path="${path}" data-kind="int" value="${v ? faNum(v) : ''}" placeholder="—">`;
 }
 function tIn(path, value, opts = {}) {
   const dir = opts.date ? ' dir="ltr"' : '';
@@ -475,9 +511,24 @@ function afford(amount, m, targetMonth) {
     detail = `خالص جریان نقدی ماهانه: ${faNum(budget)} تومان`;
   }
   const base = Math.max(budget, 0);
-  if (a <= base) return { lvl: 'ok', label: 'در توان برنامه', detail };
-  if (a <= base + Math.max(m.bsNet, 0)) return { lvl: 'warn', label: 'نزدیک سقف توان', detail };
-  return { lvl: 'bad', label: 'فراتر از توان', detail };
+  if (a <= base) return { lvl: 'ok', label: 'در توان برنامه', detail, base };
+  if (a <= base + Math.max(m.bsNet, 0)) return { lvl: 'warn', label: 'نزدیک سقف توان', detail, base };
+  return { lvl: 'bad', label: 'فراتر از توان', detail, base };
+}
+
+function monthFlags(key) {
+  const t = jToday();
+  const cur = keyFromJ(t.jy, t.jm);
+  if (!isMonthKey(key)) return { cur: false, past: false };
+  return { cur: key === cur, past: key < cur };
+}
+
+function faShort(n) {
+  const v = Number(n) || 0;
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return `${faNum(v / 1e9, 1)} میلیارد`;
+  if (abs >= 1e7) return `${faNum(v / 1e6, 1)} میلیون`;
+  return faNum(v);
 }
 
 function buildReminders(d, todayJdn) {
@@ -1043,55 +1094,94 @@ function renderDashboard() {
 
 /* ---------- ledger ---------- */
 function renderLedger() {
-  const rows = state.data.ledger;
-  const head1 = `<tr>
-    <th rowspan="2" class="sticky-col">ماه</th>
-    ${LEDGER_GROUPS.map((g) => `<th colspan="${g.keys.length}" class="grp">${g.label}</th>`).join('')}
-    <th colspan="3" class="grp">جمع ماه (خودکار)</th>
-  </tr>`;
-  const head2 = `<tr>
-    ${LEDGER_GROUPS.flatMap((g) => g.keys.map((k) => `<th>${k[1]}</th>`)).join('')}
-    <th>درآمد</th><th>هزینه</th><th>خالص</th>
-  </tr>`;
-  let totInc = 0, totExp = 0, totNet = 0;
-  const body = rows.map((row, i) => {
-    const t = ledgerTotals(row);
-    totInc += t.income; totExp += t.expense; totNet += t.net;
+  const d = state.data;
+  const order = d.ledger
+    .map((row, idx) => ({ row, idx }))
+    .sort((a, b) => parseMonthKey(b.row.month) - parseMonthKey(a.row.month));
+  if (!state.ledgerInit && order.length) {
+    state.openLedger[order[0].row.id] = true;
+    state.ledgerInit = true;
+  }
+
+  let totInc = 0, totLiving = 0, totDebt = 0, totNet = 0;
+  order.forEach(({ row }) => {
     const v = row.values || {};
-    const cells = LEDGER_GROUPS.flatMap((g) => g.keys.map(([k]) => `<td>${nIn(`ledger.${i}.values.${k}`, v[k] || 0)}</td>`)).join('');
-    return `<tr>
-      <td class="sticky-col">
-        <div class="month-cell">
-          <input class="in month-in" dir="ltr" autocomplete="off" data-path="ledger.${i}.month" data-kind="text" value="${esc(row.month)}">
-          <button class="btn icon danger" type="button" data-action="del-ledger" data-id="${esc(row.id)}" title="حذف این ماه">×</button>
+    const t = ledgerTotals(row);
+    totInc += t.income; totLiving += sum(LIVING_KEYS.map((k) => v[k]));
+    totDebt += sum(DEBT_KEYS.map((k) => v[k])); totNet += t.net;
+  });
+
+  const kpis = `<section class="grid kpis">
+    <div class="card tone-green">
+      <div class="kpi-top"><h2>جمع دریافتی دوره</h2><span class="badge soft">${faNum(order.length)} ماه</span></div>
+      <div class="big">${faNum(totInc)}<span class="unit">تومان</span></div>
+      <div class="hint">درآمد ثبت‌شده در همه ماه‌ها</div>
+    </div>
+    <div class="card tone-amber">
+      <div class="kpi-top"><h2>جمع هزینه زندگی</h2></div>
+      <div class="big">${faNum(totLiving)}<span class="unit">تومان</span></div>
+      <div class="hint">منزل، ماشین، تفریح و شخصی</div>
+    </div>
+    <div class="card tone-navy">
+      <div class="kpi-top"><h2>جمع اقساط و بدهی‌ها</h2></div>
+      <div class="big">${faNum(totDebt)}<span class="unit">تومان</span></div>
+      <div class="hint">اقساط وام، قرض، کمک و سایر</div>
+    </div>
+    <div class="card ${totNet < 0 ? 'tone-red' : 'tone-green'}">
+      <div class="kpi-top"><h2>خالص جریان نقدی دوره</h2><span class="pill ${totNet < 0 ? 'bad' : 'ok'}">${totNet < 0 ? 'کسری' : 'مثبت'}</span></div>
+      <div class="big ${totNet < 0 ? 'neg' : totNet > 0 ? 'pos' : ''}">${faNum(totNet)}<span class="unit">تومان</span></div>
+      <div class="hint">درآمد منهای هزینه‌های ثبت‌شده</div>
+    </div>
+  </section>`;
+
+  const cards = order.map(({ row, idx }) => {
+    const v = row.values || {};
+    const t = ledgerTotals(row);
+    const flags = monthFlags(row.month);
+    const open = !!state.openLedger[row.id];
+    const cls = ['month-card', open ? 'open' : '', flags.cur ? 'current' : '', flags.past ? 'past' : ''].filter(Boolean).join(' ');
+    const badge = flags.cur ? '<span class="pill ok">ماه جاری</span>'
+      : flags.past ? '<span class="pill soft">ماه بسته‌شده</span>'
+        : '<span class="pill info">پیش‌رو</span>';
+    const sections = LEDGER_SECTIONS.map((sec) => {
+      const secTotal = sum(sec.keys.map(([k]) => v[k]));
+      const isCost = sec.tone !== 'income';
+      return `<div class="ledger-sec">
+        <div class="sec-head ${sec.tone}">
+          <h4><span class="sec-dot"></span>${sec.label}</h4>
+          <span class="sec-total">جمع: <b>${isCost ? '−' : '+'}${faNum(secTotal)}</b> تومان</span>
         </div>
-        <div class="sub-cell">${esc(monthLabelFromKey(row.month))}</div>
-      </td>
-      ${cells}
-      <td class="num calc">${faNum(t.income)}</td>
-      <td class="num calc">${faNum(t.expense)}</td>
-      <td class="num calc ${t.net < 0 ? 'neg' : t.net > 0 ? 'pos' : ''}">${faNum(t.net)}</td>
-    </tr>`;
+        <div class="field-grid">
+          ${sec.keys.map(([k, label]) => `<label class="fld"><span>${label}</span>${nIn(`ledger.${idx}.values.${k}`, v[k] || 0)}</label>`).join('')}
+        </div>
+      </div>`;
+    }).join('');
+
+    return `<article class="${cls}">
+      <div class="month-head">
+        <button class="month-toggle" type="button" data-action="toggle-ledger" data-id="${esc(row.id)}" aria-expanded="${open}" title="${open ? 'بستن جزئیات ماه' : 'ویرایش جزئیات ماه'}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="month-name">${esc(monthLabelFromKey(row.month))} ${badge}</div>
+        <input class="in month-in" dir="ltr" autocomplete="off" data-path="ledger.${idx}.month" data-kind="text" value="${esc(row.month)}" title="ماه را به شکل 1403-12 وارد کنید">
+        <div class="month-metrics">
+          <span class="mm">درآمد<b>${faNum(t.income)}</b></span>
+          <span class="mm">هزینه<b>${faNum(t.expense)}</b></span>
+          <span class="mm ${t.net < 0 ? 'neg' : t.net > 0 ? 'pos' : ''}">خالص ماه<b>${faNum(t.net)}</b></span>
+        </div>
+        <button class="btn icon ghost hover-btn" type="button" data-action="del-ledger" data-id="${esc(row.id)}" title="حذف این ماه">×</button>
+      </div>
+      ${open ? `<div class="month-body">${sections}</div>` : ''}
+    </article>`;
   }).join('');
 
   return `
-  <div class="page-head">
-    <div class="hint">همه مبالغ به <b>تومان</b> است. ستون‌های «جمع ماه» خودکار حساب می‌شوند. ماه را با قالب <span dir="ltr">1403-12</span> وارد کنید.</div>
-    <button class="btn" type="button" data-action="add-ledger">+ افزودن ماه</button>
+  ${kpis}
+  <div class="page-head" style="margin-top:18px">
+    <div class="hint">مبالغ به <b>تومان</b> است. روی هر ماه بزنید تا جزئیات آن باز شود. مقدار خالی یعنی صفر.</div>
+    <button class="btn small" type="button" data-action="add-ledger">+ افزودن ماه</button>
   </div>
-  ${rows.length ? `<div class="table-wrap" data-scroll-key="ledger">
-    <table>
-      <thead>${head1}${head2}</thead>
-      <tbody>${body}</tbody>
-      <tfoot><tr class="sum-row">
-        <td class="sticky-col">جمع همه ماه‌ها</td>
-        <td colspan="${LEDGER_KEYS.length}" style="text-align:left;color:var(--muted);font-weight:500">همه مقادیر قابل ویرایش‌اند</td>
-        <td class="num calc">${faNum(totInc)}</td>
-        <td class="num calc">${faNum(totExp)}</td>
-        <td class="num calc">${faNum(totNet)}</td>
-      </tr></tfoot>
-    </table>
-  </div>` : '<div class="card empty">ماهی ثبت نشده است. با دکمه «افزودن ماه» شروع کنید.</div>'}`;
+  ${order.length ? `<div class="month-list">${cards}</div>` : '<div class="card empty">ماهی ثبت نشده است. با دکمه «افزودن ماه» شروع کنید.</div>'}`;
 }
 
 /* ---------- forecast ---------- */
@@ -1100,6 +1190,7 @@ function renderForecast() {
   const months = f.months;
   const n = months.length;
   const m = derive();
+  const cur = keyFromJ(jToday().jy, jToday().jm);
   const groups = [['expense', 'هزینه‌ها'], ['saving', 'پس‌انداز و سرمایه‌گذاری'], ['income', 'درآمد']];
 
   const rangeCard = `<div class="card range-card">
@@ -1112,60 +1203,146 @@ function renderForecast() {
       <input class="in" data-range="end" dir="ltr" autocomplete="off" placeholder="1406-01" value="${esc(months[n - 1] || '')}">
     </div>
     <button class="btn small" type="button" data-action="forecast-range-auto">از امروز تا پایان فروردین سال بعد</button>
-    <div class="range-note">
-      امروز <b>${jalaliFullToday()}</b>. بازه پیش‌بینی از ماه جاری تا پایان فروردین سال بعد تنظیم شده است.
-      سال و ماه را به شکل <span dir="ltr">1405-09</span> وارد کنید. با تغییر بازه، اعداد ماه‌های مشترک حفظ می‌شوند.
-    </div>
+    <div class="range-note">امروز <b>${jalaliFullToday()}</b>. سال و ماه را به شکل <span dir="ltr">1405-09</span> وارد کنید. با تغییر بازه، اعداد ماه‌های مشترک حفظ می‌شوند.</div>
   </div>`;
 
   if (!n) {
-    return `<div class="page-head"><div class="hint">بازه پیش‌بینی تعیین نشده است.</div></div>${rangeCard}
+    return `<div class="section-title" style="margin-top:0">بازه پیش‌بینی</div>${rangeCard}
       <div class="card empty">برای ساخت بازه، دکمه «از امروز تا پایان فروردین سال بعد» را بزنید.</div>`;
   }
 
+  const sumIncome = sum(m.fcIncome);
+  const sumCost = sum(m.fcCost);
+  const sumNet = sum(m.fcNet);
+  const minCum = Math.min(...m.fcCum);
+  const minIdx = m.fcCum.indexOf(minCum);
+  const negMonths = m.fcNet.filter((v) => v < 0).length;
+  const minLvl = minCum >= 0 ? 'kpi-top' : '';
+  const kpis = `<section class="grid kpis fc">
+    <div class="card tone-green">
+      <div class="kpi-top"><h2>مجموع دریافتی دوره</h2><span class="badge soft">${faNum(n)} ماه</span></div>
+      <div class="big">${faNum(sumIncome)}<span class="unit">تومان</span></div>
+      <div class="hint">${esc(monthKeyLabel(months[0]))} تا ${esc(monthKeyLabel(months[n - 1]))}</div>
+    </div>
+    <div class="card tone-amber">
+      <div class="kpi-top"><h2>مجموع پرداختی دوره</h2></div>
+      <div class="big">${faNum(sumCost)}<span class="unit">تومان</span></div>
+      <div class="hint">هزینه‌ها + پس‌انداز برنامه‌ریزی‌شده</div>
+    </div>
+    <div class="card ${sumNet < 0 ? 'tone-red' : 'tone-green'}">
+      <div class="kpi-top"><h2>خالص جریان نقدی دوره</h2><span class="pill ${sumNet < 0 ? 'bad' : 'ok'}">${sumNet < 0 ? 'کسری' : 'مثبت'}</span></div>
+      <div class="big ${sumNet < 0 ? 'neg' : sumNet > 0 ? 'pos' : ''}">${faNum(sumNet)}<span class="unit">تومان</span></div>
+      <div class="hint">${negMonths ? `${faNum(negMonths)} ماه با مازاد منفی` : 'هیچ ماهی مازاد منفی ندارد'}</div>
+    </div>
+    <div class="card ${minCum < 0 ? 'tone-red' : minCum === 0 ? 'tone-amber' : 'tone-green'}">
+      <div class="kpi-top"><h2>کمترین کفایت نقد</h2><span class="pill ${minCum < 0 ? 'bad' : minCum === 0 ? 'warn' : 'ok'}">${minCum < 0 ? 'ریسک کسری' : minCum === 0 ? 'مرزی' : 'امن'}</span></div>
+      <div class="big ${minCum < 0 ? 'neg' : 'pos'}">${faNum(minCum)}<span class="unit">تومان</span></div>
+      <div class="hint">کمترین مازاد تجمیعی در ${esc(monthKeyLabel(months[minIdx]))}</div>
+    </div>
+  </section>`;
+
+  const viewToggle = `<div class="seg" role="tablist" aria-label="نوع نمایش">
+    <button type="button" class="${state.forecastView === 'table' ? 'active' : ''}" data-action="forecast-view" data-view="table">جدول</button>
+    <button type="button" class="${state.forecastView === 'chart' ? 'active' : ''}" data-action="forecast-view" data-view="chart">نمودار</button>
+  </div>`;
+
+  const toolbar = `${rangeCard}
+  <div class="page-head">
+    <div class="hint">برنامه <b>${esc(monthKeyLabel(months[0]))}</b> تا <b>${esc(monthKeyLabel(months[n - 1]))}</b> (${faNum(n)} ماه). مبالغ به <b>تومان</b>. هر خانه را می‌توانید ویرایش کنید.</div>
+    <div class="btn-row">${viewToggle}</div>
+  </div>`;
+
+  if (state.forecastView === 'chart') {
+    const monthRows = months.map((k, i) => `<div class="chart-month ${m.fcNet[i] < 0 ? 'neg' : 'pos'}">
+      <b>${esc(monthKeyLabel(k))}${k === cur ? ' <span class="pill ok">جاری</span>' : ''}</b>
+      <span>درآمد: ${faShort(m.fcIncome[i])}</span>
+      <span class="cm-cost">هزینه: ${faShort(m.fcCost[i])}</span>
+      <span class="cm-net">مازاد: ${faShort(m.fcNet[i])}</span>
+    </div>`).join('');
+    return `${kpis}
+    ${toolbar}
+    <div class="card">
+      <h3>مازاد ماهانه و مازاد تجمیعی</h3>
+      <div class="chart">${forecastChart(m)}</div>
+      <div class="legend">
+        <span><i style="background:#1a8a76;opacity:.5"></i>مازاد هر ماه</span>
+        <span><i style="background:#1e3a5f"></i>مازاد تجمیعی</span>
+      </div>
+      <div class="chart-months">${monthRows}</div>
+    </div>`;
+  }
+
+  const visibleItems = (g) => f.items.map((it, idx) => ({ it, idx })).filter(({ it }) => it.group === g);
   let body = '';
   groups.forEach(([g, glabel]) => {
-    if (!f.items.some((it) => it.group === g)) return;
-    body += `<tr class="group-row"><td class="sticky-col" colspan="${n + 2}">${glabel}</td></tr>`;
-    f.items.forEach((it, idx) => {
-      if (it.group !== g) return;
+    const rows = visibleItems(g);
+    if (!rows.length) return;
+    const collapsed = !!state.collapsed[g];
+    const gTotal = sum(rows.map(({ it }) => sum(it.values || [])));
+    body += `<tr class="group-row"><td colspan="${n + 2}">
+      <button type="button" class="group-toggle${collapsed ? ' closed' : ''}" data-action="toggle-fc-group" data-group="${g}" aria-expanded="${!collapsed}">
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        <span>${glabel}</span><span class="gcount">${faNum(rows.length)} ردیف</span>
+        <span class="gsum">جمع: ${faNum(gTotal)} تومان</span>
+      </button>
+    </td></tr>`;
+    if (collapsed) return;
+    rows.forEach(({ it, idx }) => {
       body += `<tr>
         <td class="sticky-col title-cell">
           <div class="title-flex">
             ${tIn(`forecast.items.${idx}.title`, it.title)}
-            <button class="btn icon danger" type="button" data-action="del-forecast" data-id="${esc(it.id)}" title="حذف ردیف">×</button>
+            <button class="btn icon ghost row-btn" type="button" data-action="del-forecast" data-id="${esc(it.id)}" title="حذف ردیف">×</button>
           </div>
         </td>
-        ${months.map((_, mi) => `<td>${nIn(`forecast.items.${idx}.values.${mi}`, (it.values && it.values[mi]) || 0)}</td>`).join('')}
-        <td class="num calc">${faNum(sum(it.values || []))}</td>
+        ${months.map((key, mi) => {
+          const flags = monthFlags(key);
+          return `<td class="cell${flags.cur ? ' col-current' : flags.past ? ' col-past' : ''}">${nIn(`forecast.items.${idx}.values.${mi}`, (it.values && it.values[mi]) || 0)}</td>`;
+        }).join('')}
+        <td class="num calc stick-left">${faNum(sum(it.values || []))}</td>
       </tr>`;
     });
+    const gMonth = months.map((_, mi) => sum(rows.map(({ it }) => (it.values && it.values[mi]) || 0)));
+    body += `<tr class="group-sum-row">
+      <td class="sticky-col">جمع ${glabel}</td>
+      ${gMonth.map((v) => `<td class="num calc">${faNum(v)}</td>`).join('')}
+      <td class="num calc stick-left">${faNum(gTotal)}</td>
+    </tr>`;
+    body += `<tr class="add-row"><td colspan="${n + 2}"><button type="button" class="add-inline" data-action="add-forecast" data-group="${g}">+ افزودن ردیف به ${glabel}</button></td></tr>`;
   });
-  const foot = (label, arr, total) => `<tr class="sum-row"><td class="sticky-col">${label}</td>${arr.map((v) => `<td class="num calc">${faNum(v)}</td>`).join('')}<td class="num calc">${faNum(total)}</td></tr>`;
-  let footHtml = '';
-  footHtml += foot('جمع هزینه (هزینه + پس‌انداز)', m.fcCost, sum(m.fcCost));
-  footHtml += foot('جمع درآمد', m.fcIncome, sum(m.fcIncome));
-  footHtml += foot('مابه تفاوت ماه', m.fcNet, sum(m.fcNet));
-  footHtml += `<tr class="sum-row"><td class="sticky-col">مابه تفاوت تجمیعی</td>${m.fcCum.map((v) => `<td class="num calc">${faNum(v)}</td>`).join('')}<td class="num calc">${faNum(m.fcCum[n - 1])}</td></tr>`;
 
-  return `
-  ${rangeCard}
-  <div class="page-head">
-    <div class="hint">برنامه <b>${esc(monthKeyLabel(months[0]))}</b> تا <b>${esc(monthKeyLabel(months[n - 1]))}</b> (${faNum(n)} ماه). مبالغ به <b>تومان</b>. ردیف‌ها و اعداد قابل ویرایش‌اند.</div>
-    <div class="btn-row">
-      <button class="btn small" type="button" data-action="add-forecast" data-group="expense">+ ردیف هزینه</button>
-      <button class="btn small" type="button" data-action="add-forecast" data-group="saving">+ ردیف پس‌انداز</button>
-      <button class="btn small" type="button" data-action="add-forecast" data-group="income">+ ردیف درآمد</button>
-    </div>
-  </div>
+  const headMonths = months.map((key) => {
+    const flags = monthFlags(key);
+    const i = months.indexOf(key);
+    const risky = m.fcNet[i] < 0 || m.fcCum[i] < 0;
+    const thCls = flags.cur ? 'col-current' : flags.past ? 'col-past' : '';
+    return `<th class="${thCls}" style="text-align:center">
+      <div class="m-head">
+        <div class="m-name">${esc(monthKeyName(key))}</div>
+        <div class="m-year">${faYear(Number(String(key).split('-')[0]))}</div>
+        ${flags.cur ? '<span class="m-flag cur">ماه جاری</span>' : ''}
+        ${risky ? '<span class="m-flag risk">کسری</span>' : ''}
+      </div>
+    </th>`;
+  }).join('');
+
+  const footCell = (v, warn) => `<td class="num calc${v < 0 ? ' neg' : ''}"${warn && v < 0 ? ' title="کسری نقدینگی در این ماه"' : ''}>${faNum(v)}</td>`;
+  const footHtml = `
+    <tr class="sum-row"><td class="sticky-col">جمع هزینه (هزینه + پس‌انداز)</td>${m.fcCost.map((v) => footCell(v)).join('')}<td class="num calc stick-left">${faNum(sumCost)}</td></tr>
+    <tr class="sum-row"><td class="sticky-col">جمع درآمد</td>${m.fcIncome.map((v) => footCell(v)).join('')}<td class="num calc stick-left">${faNum(sumIncome)}</td></tr>
+    <tr class="net-row"><td class="sticky-col">مابه تفاوت ماه</td>${m.fcNet.map((v) => footCell(v, true)).join('')}<td class="num calc stick-left${sumNet < 0 ? ' neg' : ' pos'}">${faNum(sumNet)}</td></tr>
+    <tr class="cum-row"><td class="sticky-col">مابه تفاوت تجمیعی</td>${m.fcCum.map((v, i) => `<td class="num calc${v < 0 ? ' neg' : ''}"${v < 0 && m.fcNet[i] < 0 ? ' title="کسری تجمیعی"' : ''}>${faNum(v)}</td>`).join('')}<td class="num calc stick-left${minCum < 0 ? ' neg' : ''}">${faNum(m.fcCum[n - 1])}</td></tr>`;
+
+  return `${kpis}
+  ${toolbar}
   <div class="table-wrap" data-scroll-key="forecast">
-    <table>
+    <table class="forecast-table">
       <thead><tr>
         <th class="sticky-col">ردیف</th>
-        ${months.map((x) => `<th style="text-align:center"><div class="m-head"><div class="m-name">${esc(monthKeyName(x))}</div><div class="m-year">${faYear(Number(String(x).split('-')[0]))}</div></div></th>`).join('')}
-        <th style="text-align:left">جمع</th>
+        ${headMonths}
+        <th class="stick-left num">جمع کل</th>
       </tr></thead>
-      <tbody>${body}</tbody>
+      <tbody>${body || `<tr><td colspan="${n + 2}" class="empty">ردیفی ثبت نشده است.</td></tr>`}</tbody>
       <tfoot>${footHtml}</tfoot>
     </table>
   </div>`;
@@ -1333,87 +1510,126 @@ function renderDues() {
 function renderGoals() {
   const d = state.data;
   const m = derive();
+  const avgNet = m.fcMonths.length ? sum(m.fcNet) / m.fcMonths.length : m.bsNet;
 
-  const goalRows = d.goals.map((g, idx) => {
+  const goalCards = d.goals.map((g, idx) => {
     const target = Number(g.target) || 0;
     const saved = Number(g.saved) || 0;
     const p = target > 0 ? saved / target : 0;
     const lvl = p >= 1 ? 'ok' : p > 0 ? 'warn' : 'bad';
-    return `<tr>
-      <td>${tIn(`goals.${idx}.title`, g.title)}</td>
-      <td>${nIn(`goals.${idx}.target`, g.target)}</td>
-      <td>${nIn(`goals.${idx}.saved`, g.saved)}</td>
-      <td style="min-width:150px"><div class="bar" style="margin-top:0"><span class="fill ${lvl}" style="width:${Math.max(2, Math.min(100, Math.round(p * 100)))}%"></span></div></td>
-      <td class="num calc">${target > 0 ? faPct(p) : '—'}</td>
-      <td><button class="btn icon danger" type="button" data-action="del-goal" data-id="${esc(g.id)}" title="حذف هدف">×</button></td>
-    </tr>`;
+    const remain = Math.max(target - saved, 0);
+    const est = target > saved && avgNet > 0 ? Math.ceil((target - saved) / avgNet) : null;
+    const badge = target > 0 && p >= 1 ? '<span class="pill ok">کامل شد</span>'
+      : target > 0 && p > 0 ? `<span class="pill warn">${faPct(p)}</span>`
+        : '<span class="pill soft">شروع نشده</span>';
+    return `<div class="goal-card">
+      <div class="gc-head">
+        <div class="gc-title">${tIn(`goals.${idx}.title`, g.title)}</div>
+        <button class="btn icon ghost hover-btn" type="button" data-action="del-goal" data-id="${esc(g.id)}" title="حذف هدف">×</button>
+      </div>
+      <div class="gc-amounts">
+        <label class="fld"><span>مبلغ هدف (تومان)</span>${nIn(`goals.${idx}.target`, g.target)}</label>
+        <label class="fld"><span>پس‌اندازشده (تومان)</span>${nIn(`goals.${idx}.saved`, g.saved)}</label>
+      </div>
+      <div class="gc-pct"><span>${badge}</span><b>${target > 0 ? faPct(p) : '—'}</b></div>
+      <div class="bar thick"><span class="fill ${lvl}" style="width:${target > 0 ? Math.max(2, Math.min(100, Math.round(p * 100))) : 2}%"></span></div>
+      <div class="gc-foot">
+        <span>باقی‌مانده: <b>${faNum(remain)}</b> تومان</span>
+        <span>${target > 0 && saved >= target ? 'هدف کامل شد' : est ? `تخمین: <b>${faNum(est)}</b> ماه دیگر` : 'تخمین: —'}</span>
+      </div>
+    </div>`;
   }).join('');
+  const addGoalTile = '<button class="add-tile" type="button" data-action="add-goal" style="min-height:150px">+ هدف جدید</button>';
 
-  const debtRows = d.debts.map((x, idx) => `<tr>
-      <td>${tIn(`debts.${idx}.person`, x.person)}</td>
-      <td>${nIn(`debts.${idx}.amount`, x.amount)}</td>
-      <td><button class="btn icon danger" type="button" data-action="del-debt" data-id="${esc(x.id)}" title="حذف بدهی">×</button></td>
-    </tr>`).join('');
+  const debtRows = d.debts.map((x, idx) => `<div class="debt-row">
+      <div class="debt-name">${tIn(`debts.${idx}.person`, x.person, { ph: 'نام فرد' })}</div>
+      <div class="debt-amt">${nIn(`debts.${idx}.amount`, x.amount)}</div>
+      <button class="btn icon ghost row-btn" type="button" data-action="del-debt" data-id="${esc(x.id)}" title="حذف بدهی">×</button>
+    </div>`).join('');
 
   const decisionCards = d.decisions.map((x, idx) => ({ x, idx }))
     .sort((a, b) => (a.x.priority == null || a.x.priority === '' ? 9 : Number(a.x.priority)) - (b.x.priority == null || b.x.priority === '' ? 9 : Number(b.x.priority)))
     .map(({ x, idx }) => {
       const a = afford(x.amount, m, x.targetMonth);
+      const amount = Number(x.amount) || 0;
+      const base = a.base || 0;
+      const scale = Math.max(base, amount, 1);
+      const budgetW = Math.max(2, Math.round((base / scale) * 100));
+      const needW = Math.max(2, Math.round((amount / scale) * 100));
       const pval = x.priority == null ? '' : String(x.priority);
-      return `<div class="decision-card">
-        <div class="field d-title"><label>تصمیم / خرید</label>${tIn(`decisions.${idx}.title`, x.title)}</div>
-        <div class="field"><label>مبلغ (تومان)</label>${nIn(`decisions.${idx}.amount`, x.amount)}</div>
-        <div class="field"><label>دسته</label>${selIn(`decisions.${idx}.category`, x.category || 'سایر', DECISION_CATEGORIES, 'text')}</div>
-        <div class="field"><label>اولویت</label>${selIn(`decisions.${idx}.priority`, pval, PRIORITIES, 'priority')}</div>
-        <div class="field"><label>وضعیت</label>${selIn(`decisions.${idx}.status`, x.status || 'idea', DECISION_STATUS, 'text')}</div>
-        <div class="field"><label>ماه هدف (اختیاری)</label>${tIn(`decisions.${idx}.targetMonth`, x.targetMonth, { date: true, ph: '1405-11' })}</div>
-        <div class="actions">
-          <button class="btn small" type="button" data-action="decision-to-forecast" data-id="${esc(x.id)}" title="افزودن این خرید به‌عنوان هزینه در پیش‌بینی">افزودن به پیش‌بینی</button>
-          <button class="btn icon danger" type="button" data-action="del-decision" data-id="${esc(x.id)}" title="حذف تصمیم">×</button>
+      const guide = a.lvl === 'bad'
+        ? 'خرید از توان برنامه بیشتر است. تاریخ خرید را عقب بیندازید یا روش خرید قسطی را بررسی کنید.'
+        : a.lvl === 'warn'
+          ? 'خرید به سقف توان ماه نزدیک است. کمی پس‌انداز بیشتر یا تاریخ دیرتر بهتر است.'
+          : 'خرید با مازاد پیش‌بینی هم‌خوان است.';
+      return `<article class="decision-card ${a.lvl === 'ok' ? '' : a.lvl}">
+        <div class="dec-main">
+          <label class="fld"><span>تصمیم / خرید</span>${tIn(`decisions.${idx}.title`, x.title)}</label>
+          <div class="dec-row-2">
+            <label class="fld"><span>مبلغ (تومان)</span>${nIn(`decisions.${idx}.amount`, x.amount)}</label>
+            <label class="fld"><span>دسته</span>${selIn(`decisions.${idx}.category`, x.category || 'سایر', DECISION_CATEGORIES, 'text')}</label>
+          </div>
+          <div class="dec-row2">
+            <label class="fld"><span>اولویت</span>${selIn(`decisions.${idx}.priority`, pval, PRIORITIES, 'priority')}</label>
+            <label class="fld"><span>وضعیت</span>${selIn(`decisions.${idx}.status`, x.status || 'idea', DECISION_STATUS, 'text')}</label>
+            <label class="fld"><span>ماه هدف</span>${tIn(`decisions.${idx}.targetMonth`, x.targetMonth, { date: true, ph: '1405-11' })}</label>
+          </div>
+          <label class="fld"><span>یادداشت</span>${tIn(`decisions.${idx}.note`, x.note, { ph: 'توضیح کوتاه' })}</label>
         </div>
-        <div class="decision-top">
-          <span class="pill ${a.lvl}">${a.label}</span>
-          <span class="hint" style="margin:0">${a.detail}</span>
-          <div class="d-note"><label class="hint" style="display:block;margin:0 0 2px">یادداشت</label>${tIn(`decisions.${idx}.note`, x.note, { ph: 'توضیح کوتاه' })}</div>
+        <div class="dec-sim">
+          <div class="sim-head"><span class="sim-lbl">اثر بر نقدینگی</span><span class="pill ${a.lvl}">${a.label}</span></div>
+          <div class="sim-bars">
+            <div class="sim-bar"><span class="sb-lbl">مازاد ماه</span><span class="sb-track"><span class="sb-fill" style="width:${budgetW}%"></span></span></div>
+            <div class="sim-bar need ${a.lvl}"><span class="sb-lbl">مبلغ خرید</span><span class="sb-track"><span class="sb-fill" style="width:${needW}%"></span></span></div>
+          </div>
+          <div class="sim-note">${esc(a.detail)}</div>
+          <div class="sim-note">${guide}</div>
+          <div class="dec-actions">
+            <button class="btn small" type="button" data-action="decision-to-forecast" data-id="${esc(x.id)}" title="افزودن این خرید به‌عنوان هزینه در پیش‌بینی">افزودن به پیش‌بینی</button>
+            <button class="btn icon ghost hover-btn" type="button" data-action="del-decision" data-id="${esc(x.id)}" title="حذف تصمیم">×</button>
+          </div>
         </div>
-      </div>`;
+      </article>`;
     }).join('');
 
   return `
-  <div class="section-title" style="margin-top:0">اهداف پس‌انداز</div>
-  <div class="page-head">
-    <div class="hint">مبلغ هدف و مبلغ پس‌اندازشده را وارد کنید؛ درصد تحقق خودکار حساب می‌شود. مبالغ به <b>تومان</b>.</div>
-    <button class="btn small" type="button" data-action="add-goal">+ افزودن هدف</button>
-  </div>
-  <div class="table-wrap" data-scroll-key="goals">
-    <table>
-      <thead><tr><th>هدف</th><th>مبلغ هدف (تومان)</th><th>پس‌اندازشده (تومان)</th><th>پیشرفت</th><th style="text-align:left">تحقق</th><th></th></tr></thead>
-      <tbody>${goalRows || '<tr><td colspan="6" class="empty">هدفی ثبت نشده است.</td></tr>'}</tbody>
-    </table>
-  </div>
+  <div class="section-title" style="margin-top:0">اهداف پس‌انداز <span class="st-sub">درصد تحقق خودکار است</span></div>
+  <div class="goal-grid">${goalCards}${addGoalTile}</div>
 
-  <div class="section-title">بدهی به افراد</div>
-  <div class="page-head">
-    <div class="hint">مبالغ به <b>تومان</b>.</div>
+  <div class="section-title">بدهی به افراد <span class="st-sub">مبالغ به تومان</span></div>
+  <div class="debt-list">${debtRows || '<div class="card empty">بدهی ثبت نشده است.</div>'}</div>
+  <div class="page-head" style="margin-top:10px;max-width:720px">
+    <div class="hint">جمع بدهی‌ها: <b>${faNum(m.debtTotal)}</b> تومان</div>
     <button class="btn small" type="button" data-action="add-debt">+ افزودن بدهی</button>
-  </div>
-  <div class="table-wrap" data-scroll-key="debts">
-    <table>
-      <thead><tr><th>فرد</th><th>مبلغ (تومان)</th><th></th></tr></thead>
-      <tbody>${debtRows || '<tr><td colspan="3" class="empty">بدهی ثبت نشده است.</td></tr>'}</tbody>
-      <tfoot><tr class="sum-row"><td>جمع بدهی‌ها</td><td class="num calc">${faNum(m.debtTotal)}</td><td></td></tr></tfoot>
-    </table>
   </div>
 
   <div class="section-title">تصمیم‌ها و خریدهای پیش رو</div>
   <div class="page-head">
-    <div class="hint">تصمیم‌ها با مازاد پیش‌بینی ماه هدف سنجیده می‌شوند. با دکمه «افزودن به پیش‌بینی»، خرید به‌عنوان هزینه در آن ماه ثبت می‌شود (مثل خرید میز نهارخوری).</div>
-    <button class="btn small" type="button" data-action="add-decision">+ افزودن تصمیم</button>
+    <div class="hint">هر تصمیم با مازاد پیش‌بینی ماه هدف سنجیده می‌شود. با «افزودن به پیش‌بینی»، خرید به‌عنوان هزینه همان ماه ثبت می‌شود.</div>
+    <button class="btn small" type="button" data-action="add-decision">+ تصمیم جدید</button>
   </div>
-  <div class="decision-list">${decisionCards || '<div class="card empty">تصمیمی ثبت نشده است.</div>'}</div>`;
+  <div class="decision-grid">${decisionCards || '<div class="card empty" style="grid-column:1/-1">تصمیمی ثبت نشده است.</div>'}</div>`;
 }
 
 /* ---------- assets, holdings, balance sheet ---------- */
+function donutChart(parts, total, centerLabel) {
+  const R = 42, C = 2 * Math.PI * R;
+  let off = 0;
+  const circles = parts.map((p, i) => {
+    const frac = total > 0 ? p[1] / total : 0;
+    const len = Math.max(frac * C - 2, 0.5);
+    const el = `<circle cx="60" cy="60" r="${R}" fill="none" stroke="${DONUT_COLORS[i % DONUT_COLORS.length]}" stroke-width="16" stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" transform="rotate(-90 60 60)"/>`;
+    off += frac * C;
+    return el;
+  }).join('');
+  return `<svg class="donut" viewBox="0 0 120 120" role="img" aria-label="ترکیب سبد دارایی">
+    <circle cx="60" cy="60" r="${R}" fill="none" stroke="#e9eef3" stroke-width="16"/>
+    ${circles}
+    <text x="60" y="58" text-anchor="middle" style="font-size:10.5px;font-weight:700;fill:#0f172a">${esc(centerLabel || '')}</text>
+    <text x="60" y="72" text-anchor="middle" style="font-size:9px;fill:#64748b">تومان</text>
+  </svg>`;
+}
+
 function renderAssets() {
   const d = state.data;
   const m = derive();
@@ -1453,6 +1669,43 @@ function renderAssets() {
     <div class="hint">دارایی‌های فروخته‌شده (با تاریخ فروش) قیمت روز نمی‌گیرند.</div>
   </div>`;
 
+  const openHoldings = m.holdings.filter((h) => !h.sellDate && (Number(h.cur) || 0) > 0);
+  const openBuy = sum(openHoldings.map((h) => Number(h.buyAmount) || 0));
+  const unrealized = sum(openHoldings.map((h) => h.diff || 0));
+  const allocation = {};
+  openHoldings.forEach((h) => {
+    const k = h.type || 'سایر';
+    allocation[k] = (allocation[k] || 0) + (Number(h.cur) || 0);
+  });
+  const allocParts = Object.entries(allocation).sort((a, b) => b[1] - a[1]);
+  const allocTotal = sum(allocParts.map((p) => p[1]));
+  const allocLegend = allocParts.map(([k, v], i) => `<span><i style="background:${DONUT_COLORS[i % DONUT_COLORS.length]}"></i>${esc(k)}<b>${faPct(allocTotal > 0 ? v / allocTotal : 0)}</b></span>`).join('')
+    || '<span>دارایی باز با ارزش روز ثبت نشده است.</span>';
+  const overview = `<section class="grid kpis overview-row">
+    <div class="card tone-green">
+      <div class="kpi-top"><h2>ارزش روز سبد باز</h2><span class="badge soft">${faNum(openHoldings.length)} دارایی</span></div>
+      <div class="big sm">${faNum(m.openValue)}<span class="unit">تومان</span></div>
+      <div class="hint">ارزش روز سرمایه‌گذاری‌های باز</div>
+    </div>
+    <div class="card ${unrealized < 0 ? 'tone-red' : 'tone-green'}">
+      <div class="kpi-top"><h2>سود / زیان تحقق‌نیافته</h2><span class="pill ${unrealized < 0 ? 'bad' : unrealized > 0 ? 'ok' : 'soft'}">${openBuy > 0 ? faPct(unrealized / openBuy, 1) : '—'}</span></div>
+      <div class="big sm ${unrealized < 0 ? 'neg' : unrealized > 0 ? 'pos' : ''}">${faNum(unrealized)}<span class="unit">تومان</span></div>
+      <div class="hint">مبلغ خرید سبد باز: <b>${faNum(openBuy)}</b> تومان</div>
+    </div>
+    <div class="card ${m.realizedNet < 0 ? 'tone-red' : 'tone-navy'}">
+      <div class="kpi-top"><h2>سود تحقق‌یافته</h2><span class="badge soft">فروخته‌شده</span></div>
+      <div class="big sm ${m.realizedNet < 0 ? 'neg' : m.realizedNet > 0 ? 'pos' : ''}">${faNum(m.realizedNet)}<span class="unit">تومان</span></div>
+      <div class="hint">خالص سود / زیان معاملات بسته‌شده</div>
+    </div>
+    <div class="card donut-card">
+      ${donutChart(allocParts, allocTotal, faShort(allocTotal))}
+      <div class="donut-legend">
+        <div class="kpi-top" style="margin-bottom:0"><h2>ترکیب سبد</h2></div>
+        ${allocLegend}
+      </div>
+    </div>
+  </section>`;
+
   const holdingRows = d.holdings.map((h, idx) => {
     const hm = m.holdings[idx] || {};
     const buy = Number(h.buyAmount) || 0;
@@ -1480,7 +1733,7 @@ function renderAssets() {
       <td class="num calc ${diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''}">${cur > 0 ? faNum(diff) : '—'}</td>
       <td class="num calc ${ret !== null && ret < 0 ? 'neg' : ret !== null && ret > 0 ? 'pos' : ''}">${ret !== null ? faPct(ret, 1) : '—'}</td>
       <td class="num calc">${mret !== null ? faPct(mret, 1) : '—'}</td>
-      <td><button class="btn icon danger" type="button" data-action="del-holding" data-id="${esc(h.id)}" title="حذف">×</button></td>
+      <td class="cell-actions"><button class="btn icon ghost row-btn" type="button" data-action="del-holding" data-id="${esc(h.id)}" title="حذف">×</button></td>
     </tr>`;
   }).join('');
 
@@ -1488,7 +1741,7 @@ function renderAssets() {
       <td>${tIn(`balanceSheet.assets.${idx}.name`, a.name)}</td>
       <td>${selIn(`balanceSheet.assets.${idx}.type`, a.type || 'other', ASSET_TYPES, 'text')}</td>
       <td>${nIn(`balanceSheet.assets.${idx}.value`, a.value)}</td>
-      <td><button class="btn icon danger" type="button" data-action="del-asset" data-id="${esc(a.id)}" title="حذف دارایی">×</button></td>
+      <td class="cell-actions"><button class="btn icon ghost row-btn" type="button" data-action="del-asset" data-id="${esc(a.id)}" title="حذف دارایی">×</button></td>
     </tr>`).join('');
 
   const bsdRows = bs.dues.map((x, idx) => {
@@ -1499,30 +1752,40 @@ function renderAssets() {
       <td>${nIn(`balanceSheet.dues.${idx}.count`, x.count)}</td>
       <td>${nIn(`balanceSheet.dues.${idx}.installment`, x.installment)}</td>
       <td class="num calc">${cnt > 0 ? faNum(cnt * inst) : '—'}</td>
-      <td><button class="btn icon danger" type="button" data-action="del-bsdue" data-id="${esc(x.id)}" title="حذف">×</button></td>
+      <td class="cell-actions"><button class="btn icon ghost row-btn" type="button" data-action="del-bsdue" data-id="${esc(x.id)}" title="حذف">×</button></td>
     </tr>`;
   }).join('');
 
   const bsiRows = bs.incomes.map((x, idx) => `<tr>
       <td>${tIn(`balanceSheet.incomes.${idx}.source`, x.source)}</td>
       <td>${nIn(`balanceSheet.incomes.${idx}.amount`, x.amount)}</td>
-      <td><button class="btn icon danger" type="button" data-action="del-bsincome" data-id="${esc(x.id)}" title="حذف">×</button></td>
+      <td class="cell-actions"><button class="btn icon ghost row-btn" type="button" data-action="del-bsincome" data-id="${esc(x.id)}" title="حذف">×</button></td>
     </tr>`).join('');
 
   return `
-  <div class="section-title" style="margin-top:0">سبد سرمایه‌گذاری</div>
+  ${overview}
+  <div class="section-title" style="margin-top:20px">سبد سرمایه‌گذاری</div>
   ${liveCard}
   <div class="page-head">
-    <div class="hint">مبالغ به <b>تومان</b>. با ثبت نماد tgju و مقدار، ارزش روز خودکار از قیمت روز حساب می‌شود. ستون‌های سود، بازده و بازده ماهانه خودکار هستند.</div>
+    <div class="hint">مبالغ به <b>تومان</b>. با ثبت نماد tgju و مقدار، ارزش روز خودکار از قیمت روز حساب می‌شود.</div>
     <button class="btn small" type="button" data-action="add-holding">+ افزودن سرمایه‌گذاری</button>
   </div>
   <div class="table-wrap" data-scroll-key="holdings">
     <table>
-      <thead><tr>
-        <th>نوع</th><th>نام</th><th>نماد tgju</th><th>مقدار</th><th>تاریخ خرید</th><th>مبلغ خرید (تومان)</th>
-        <th style="text-align:left">قیمت روز واحد</th><th>ارزش روز / فروش (تومان)</th><th>تاریخ فروش</th>
-        <th style="text-align:left">سود / زیان</th><th style="text-align:left">بازده</th><th style="text-align:left">بازده ماهانه</th><th></th>
-      </tr></thead>
+      <thead>
+        <tr>
+          <th colspan="6" class="grp">دارایی</th>
+          <th colspan="5" class="grp">ارزش روز و بازدهی</th>
+          <th class="grp">فروش</th>
+          <th rowspan="2" style="background:transparent;border-bottom:none"></th>
+        </tr>
+        <tr>
+          <th>نوع</th><th>نام</th><th>نماد tgju</th><th>مقدار</th><th>تاریخ خرید</th><th>مبلغ خرید (تومان)</th>
+          <th class="num">قیمت روز واحد</th><th>ارزش روز / فروش (تومان)</th>
+          <th class="num">سود / زیان</th><th class="num">بازده</th><th class="num">بازده ماهانه</th>
+          <th>تاریخ فروش</th>
+        </tr>
+      </thead>
       <tbody>${holdingRows || '<tr><td colspan="13" class="empty">سرمایه‌گذاری ثبت نشده است.</td></tr>'}</tbody>
     </table>
   </div>
@@ -1541,44 +1804,53 @@ function renderAssets() {
     </table>
   </div>
 
-  <div class="grid two-even" style="margin-top:16px">
-    <div>
-      <div class="section-title" style="margin-top:0">هزینه‌های جاری ماهانه</div>
-      <div class="page-head">
-        <div class="hint">مبنای «نسبت جریان نقدی».</div>
+  <div class="section-title">ترازنامه خانواده — جریان نقد ماهانه</div>
+  <div class="balance-cards">
+    <div class="card">
+      <div class="card-head">
+        <h3>هزینه‌های جاری ماهانه</h3>
         <button class="btn small" type="button" data-action="add-bsdue">+ افزودن قسط</button>
       </div>
+      <div class="hint" style="margin:0 0 10px">مبنای «نسبت جریان نقدی».</div>
       <div class="table-wrap" data-scroll-key="bsdues">
         <table>
-          <thead><tr><th>عنوان</th><th>تعداد</th><th>مبلغ قسط (تومان)</th><th style="text-align:left">جمع</th><th></th></tr></thead>
+          <thead><tr><th>عنوان</th><th>تعداد</th><th>مبلغ قسط (تومان)</th><th class="num">جمع</th><th></th></tr></thead>
           <tbody>${bsdRows || '<tr><td colspan="5" class="empty">قسطی ثبت نشده است.</td></tr>'}</tbody>
           <tfoot><tr class="sum-row"><td colspan="2">جمع قسط ماهانه</td><td class="num calc">${faNum(m.bsDues)}</td><td></td><td></td></tr></tfoot>
         </table>
       </div>
+      <div class="mini-stats" style="margin-top:auto;padding-top:12px">
+        <div>
+          <div class="ms-lbl">نسبت جریان نقدی</div>
+          <div class="ms-val">${faNum(m.bsRatio, 2)}×</div>
+        </div>
+        <div>
+          <div class="ms-lbl">خالص جریان نقدی ماهانه</div>
+          <div class="ms-val">${faNum(m.bsNet)} <span class="unit">تومان</span></div>
+        </div>
+      </div>
     </div>
-    <div>
-      <div class="section-title" style="margin-top:0">درآمدهای ماهانه (ترازنامه)</div>
-      <div class="page-head">
-        <div class="hint">منبع درآمد ماهانه.</div>
+    <div class="card">
+      <div class="card-head">
+        <h3>درآمدهای ماهانه (ترازنامه)</h3>
         <button class="btn small" type="button" data-action="add-bsincome">+ افزودن درآمد</button>
       </div>
+      <div class="hint" style="margin:0 0 10px">منبع درآمد ماهانه.</div>
       <div class="table-wrap" data-scroll-key="bsinc">
         <table>
           <thead><tr><th>منبع</th><th>مبلغ (تومان)</th><th></th></tr></thead>
           <tbody>${bsiRows || '<tr><td colspan="3" class="empty">درآمدی ثبت نشده است.</td></tr>'}</tbody>
-          <tfoot><tr class="sum-row"><td>جمع درآمد ماهانه</td><td class="num calc">${faNum(m.bsIncome)}</td><td></td></tr></tfoot>
+          <tfoot><tr class="sum-row"><td colspan="2">جمع درآمد ماهانه</td><td class="num calc">${faNum(m.bsIncome)}</td></tr></tfoot>
         </table>
       </div>
-      <div class="card" style="margin-top:12px">
-        <div class="mini-stats" style="margin-top:0;padding-top:0;border-top:0">
-          <div>
-            <div class="ms-lbl">نسبت جریان نقدی</div>
-            <div class="ms-val">${faNum(m.bsRatio, 2)}×</div>
-          </div>
-          <div>
-            <div class="ms-lbl">خالص جریان نقدی ماهانه</div>
-            <div class="ms-val">${faNum(m.bsNet)} <span class="unit">تومان</span></div>
-          </div>
+      <div class="mini-stats" style="margin-top:auto;padding-top:12px">
+        <div>
+          <div class="ms-lbl">خالص جریان نقدی ماهانه</div>
+          <div class="ms-val">${faNum(m.bsNet)} <span class="unit">تومان</span></div>
+        </div>
+        <div>
+          <div class="ms-lbl">نسبت درآمد به اقساط</div>
+          <div class="ms-val">${faNum(m.bsRatio, 2)}×</div>
         </div>
       </div>
     </div>
@@ -1595,90 +1867,106 @@ function renderRules() {
   const cardHtml = cards.map((c, idx) => {
     const cm = m.behaviorCards[idx] || { spent: 0, limit: Number(c.limit) || 0, pct: 0, keyLabel: '' };
     const over = cm.limit > 0 && cm.spent > cm.limit;
-    const lvl = over ? 'bad' : cm.pct >= 0.85 ? 'warn' : 'ok';
+    const lvl = over || (cm.limit > 0 && cm.pct >= 0.9) ? 'bad' : cm.limit > 0 && cm.pct >= 0.7 ? 'warn' : 'ok';
     const remain = cm.limit - cm.spent;
-    const hue = CARD_HUES[idx % CARD_HUES.length];
-    return `<div class="spend-card${over ? ' over' : ''}" style="--hue:${hue}">
-      <div class="sc-top">
+    const pctW = cm.limit > 0 ? Math.max(2, Math.min(100, Math.round(cm.pct * 100))) : 2;
+    const icon = CARD_ICONS[c.ledgerKey] || CARD_ICONS.default;
+    const status = cm.limit <= 0 ? '<span class="pill soft">سقف تعیین نشده</span>'
+      : over ? '<span class="pill bad">سقف رد شد</span>'
+        : cm.pct >= 0.9 ? '<span class="pill bad">سقف نزدیک است</span>'
+          : cm.pct >= 0.7 ? '<span class="pill warn">هشدار ۷۰٪</span>'
+            : '<span class="pill ok">در سقف</span>';
+    return `<article class="spend-card lvl-${lvl}">
+      <div class="sc-head">
+        <span class="sc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></span>
         <div class="sc-title">${tIn(`behavior.cards.${idx}.title`, c.title)}</div>
-        <button class="btn icon danger" type="button" data-action="del-card" data-id="${esc(c.id)}" title="حذف کارت">×</button>
+        <button class="btn icon ghost hover-btn" type="button" data-action="del-card" data-id="${esc(c.id)}" title="حذف کارت">×</button>
       </div>
-      <div class="sc-row">
-        <div class="field">
-          <label>بخش هزینه (ثبت مالی)</label>
-          ${selIn(`behavior.cards.${idx}.ledgerKey`, c.ledgerKey, EXPENSE_KEY_OPTIONS, 'text')}
-        </div>
-        <div class="field">
-          <label>سقف ماهانه (تومان)</label>
-          ${nIn(`behavior.cards.${idx}.limit`, c.limit)}
-        </div>
+      <div class="sc-meta"><span>${status}</span><span>مصرف ${esc(m.spendMonthLabel)}</span></div>
+      <div class="sc-figures"><b>${faNum(cm.spent)}</b><span>از ${faNum(cm.limit)} تومان</span></div>
+      <div class="sc-bar-row">
+        <div class="bar thick"><span class="fill ${lvl}" style="width:${pctW}%"></span></div>
+        <span class="sc-pct">${cm.limit > 0 ? faPct(cm.pct) : '—'}</span>
       </div>
-      <div class="bar"><span class="fill ${lvl}" style="width:${cm.limit > 0 ? Math.max(2, Math.min(100, Math.round(cm.pct * 100))) : 2}%"></span></div>
-      <div class="sc-foot">
-        <span>مصرف ${esc(m.spendMonthLabel)}: <b>${faNum(cm.spent)}</b></span>
-        <span>${cm.limit > 0 ? (remain >= 0 ? `باقی: <b>${faNum(remain)}</b>` : `بیش از سقف: <b>${faNum(-remain)}</b>`) : 'سقف تعیین نشده'}</span>
+      <div class="sc-meta">
+        <span>${cm.limit > 0 ? (remain >= 0 ? `مانده سقف: <b>${faNum(remain)}</b>` : `بیش از سقف: <b>${faNum(-remain)}</b>`) : 'سقف تعیین نشده'}</span>
+        <span>${esc(cm.keyLabel)}</span>
       </div>
-      ${cm.limit > 0 ? `<div class="hint" style="margin-top:4px">${over ? `<span class="pill bad">سقف رد شد</span>` : cm.pct >= 0.85 ? `<span class="pill warn">نزدیک سقف (${faPct(cm.pct)})</span>` : `<span class="pill ok">${faPct(cm.pct)} از سقف</span>`}</div>` : ''}
-    </div>`;
-  }).join('');
+      <div class="sc-fields">
+        <label><span>بخش هزینه (ثبت مالی)</span>${selIn(`behavior.cards.${idx}.ledgerKey`, c.ledgerKey, EXPENSE_KEY_OPTIONS, 'text')}</label>
+        <label><span>سقف ماهانه (تومان)</span>${nIn(`behavior.cards.${idx}.limit`, c.limit)}</label>
+      </div>
+    </article>`;
+  }).join('') + '<button class="add-tile" type="button" data-action="add-card">+ کارت جدید</button>';
 
   const ruleHtml = rules.map((r, idx) => `<div class="rule-row${r.active ? '' : ' off'}">
+      <span class="rule-num">${faNum(idx + 1)}</span>
+      <div class="rule-text">${tIn(`behavior.rules.${idx}.text`, r.text)}</div>
+      <button class="btn icon ghost row-btn" type="button" data-action="del-rule" data-id="${esc(r.id)}" title="حذف قانون">×</button>
       <label class="switch" title="${r.active ? 'فعال' : 'غیرفعال'}">
         <input type="checkbox" data-path="behavior.rules.${idx}.active" data-kind="bool"${r.active ? ' checked' : ''}>
         <span></span>
       </label>
-      <div class="rule-text">${tIn(`behavior.rules.${idx}.text`, r.text)}</div>
-      <button class="btn icon danger" type="button" data-action="del-rule" data-id="${esc(r.id)}" title="حذف قانون">×</button>
     </div>`).join('');
 
-  const activeCount = rules.filter((r) => r.active).length;
+  const totalLimit = sum(cards.map((c) => Number(c.limit) || 0));
+  const totalSpent = sum(m.behaviorCards.map((c) => c.spent));
   const overCount = m.behaviorCards.filter((c) => c.limit > 0 && c.spent > c.limit).length;
+  const nearCount = m.behaviorCards.filter((c) => c.limit > 0 && c.spent <= c.limit && c.pct >= 0.7).length;
+  const warnCount = overCount + nearCount;
+  const activeCount = rules.filter((r) => r.active).length;
+  const spentPct = totalLimit > 0 ? totalSpent / totalLimit : 0;
 
   return `
   <div class="grid three" style="margin-bottom:4px">
-    <div class="card">
-      <div class="kpi-top"><h2>قوانین فعال</h2></div>
-      <div class="big sm">${faNum(activeCount)}<span class="unit">از ${faNum(rules.length)}</span></div>
-      <div class="hint">قوانین رفتار مالی خانواده</div>
+    <div class="card tone-navy">
+      <div class="kpi-top"><h2>مجموع سقف هزینه‌ها</h2><span class="badge soft">${faNum(cards.length)} کارت</span></div>
+      <div class="big sm">${faNum(totalLimit)}<span class="unit">تومان</span></div>
+      <div class="hint">سقف ماهانه همه کارت‌ها</div>
     </div>
-    <div class="card">
-      <div class="kpi-top"><h2>کارت‌های فعال</h2></div>
-      <div class="big sm">${faNum(cards.length)}</div>
-      <div class="hint">${overCount ? `<span class="pill bad">${faNum(overCount)} کارت بیش از سقف</span>` : '<span class="pill ok">همه کارت‌ها در سقف</span>'}</div>
+    <div class="card ${spentPct >= 1 ? 'tone-red' : spentPct >= 0.7 ? 'tone-amber' : 'tone-green'}">
+      <div class="kpi-top"><h2>مصرف ماه ${esc(m.spendMonthLabel)}</h2><span class="pill ${spentPct >= 1 ? 'bad' : spentPct >= 0.7 ? 'warn' : 'ok'}">${faPct(spentPct)} از سقف کل</span></div>
+      <div class="big sm">${faNum(totalSpent)}<span class="unit">تومان</span></div>
+      <div class="bar"><span class="fill ${spentPct >= 1 ? 'bad' : spentPct >= 0.7 ? 'warn' : 'ok'}" style="width:${Math.max(2, Math.min(100, Math.round(spentPct * 100)))}%"></span></div>
     </div>
-    <div class="card">
-      <div class="kpi-top"><h2>جمع سقف کارت‌ها</h2></div>
-      <div class="big sm">${faNum(sum(cards.map((c) => c.limit)))}<span class="unit">تومان</span></div>
-      <div class="hint">مصرف ماه آخر: <b>${faNum(sum(m.behaviorCards.map((c) => c.spent)))}</b> تومان</div>
+    <div class="card ${overCount ? 'tone-red' : warnCount ? 'tone-amber' : 'tone-green'}">
+      <div class="kpi-top"><h2>کارت‌های در هشدار</h2><span class="pill ${overCount ? 'bad' : warnCount ? 'warn' : 'ok'}">${overCount ? 'بیش از سقف' : warnCount ? 'نزدیک سقف' : 'همه امن'}</span></div>
+      <div class="big sm">${faNum(warnCount)}<span class="unit">از ${faNum(cards.length)} کارت</span></div>
+      <div class="hint">${faNum(overCount)} بیش از سقف · ${faNum(nearCount)} نزدیک سقف · ${faNum(activeCount)} از ${faNum(rules.length)} قانون فعال</div>
     </div>
   </div>
 
-  <div class="section-title">کارت‌های هزینه <span class="st-sub">سقف ماهانه هر بخش از ثبت مالی</span></div>
-  <div class="page-head">
-    <div class="hint">هر کارت یک بخش از هزینه‌های ثبت مالی را دنبال می‌کند. مصرف و باقی‌مانده از آخرین ماه دارای هزینه (${esc(m.spendMonthLabel)}) حساب می‌شود.</div>
-    <button class="btn small" type="button" data-action="add-card">+ افزودن کارت</button>
-  </div>
-  <div class="spend-grid">${cardHtml || '<div class="card empty">کارتی ثبت نشده است.</div>'}</div>
+  <div class="section-title">کارت‌های هزینه <span class="st-sub">مصرف از آخرین ماه دارای هزینه: ${esc(m.spendMonthLabel)}</span></div>
+  <div class="spend-grid">${cardHtml}</div>
 
-  <div class="section-title">قوانین رفتار مالی</div>
-  <div class="page-head">
-    <div class="hint">قانون‌ها یادآوری‌اند؛ کلید هر قانون آن را فعال یا غیرفعال می‌کند. برنامه خودکار جلوی خرج را نمی‌گیرد.</div>
+  <div class="section-title">قوانین رفتار مالی <span class="st-sub">کلید هر قانون آن را فعال یا غیرفعال می‌کند</span></div>
+  <div class="rule-list">${ruleHtml || '<div class="card empty">قانونی ثبت نشده است.</div>'}</div>
+  <div class="page-head" style="margin-top:10px;max-width:820px">
+    <div class="hint">قانون‌ها یادآوری‌اند؛ برنامه خودکار جلوی خرج را نمی‌گیرد. حذف قانون با تایید انجام می‌شود.</div>
     <button class="btn small" type="button" data-action="add-rule">+ افزودن قانون</button>
-  </div>
-  <div class="rule-list">${ruleHtml || '<div class="card empty">قانونی ثبت نشده است.</div>'}</div>`;
+  </div>`;
 }
 
 /* ---------- income history ---------- */
 function renderIncome() {
   const d = state.data;
   const m = derive();
-  const income = [...d.income].sort((a, b) => (Number(b.year) * 12 + Number(b.month)) - (Number(a.year) * 12 + Number(a.month)));
   const monthOptions = MONTHS.map((name, i) => [i + 1, name]);
+  const keyOf = (r) => Number(r.year) * 12 + (Number(r.month) || 0);
+  const order = d.income.map((r, idx) => ({ r, idx }))
+    .sort((a, b) => keyOf(b.r) - keyOf(a.r));
+  const asc = state.data.income.map((r) => ({ r, idx: 0 })).sort((a, b) => keyOf(a.r) - keyOf(b.r));
+  const prev = asc.length > 1 ? asc[asc.length - 2].r : null;
+  const prevTotal = prev ? (Number(prev.mona) || 0) + (Number(prev.ehsan) || 0) : 0;
+  const delta = prevTotal > 0 ? (m.latestTotal - prevTotal) / prevTotal : null;
+  const deltaTxt = delta === null ? '—' : `${delta >= 0 ? '+' : '−'}${faPct(Math.abs(delta), 1)}`;
+  const t = jToday();
 
-  const rows = income.map((r, idx) => {
+  const rows = order.map(({ r, idx }) => {
     const total = (Number(r.mona) || 0) + (Number(r.ehsan) || 0);
     const pov = Number(r.povertyLine) || 0;
-    return `<tr>
+    const isCur = Number(r.year) === t.jy && Number(r.month) === t.jm;
+    return `<tr class="${isCur ? 'row-current' : ''}">
       <td>${selIn(`income.${idx}.month`, r.month, monthOptions, 'int')}</td>
       <td>${nIn(`income.${idx}.year`, r.year)}</td>
       <td>${nIn(`income.${idx}.povertyLine`, r.povertyLine)}</td>
@@ -1686,35 +1974,38 @@ function renderIncome() {
       <td>${nIn(`income.${idx}.ehsan`, r.ehsan)}</td>
       <td class="num calc">${faNum(total)}</td>
       <td class="num calc">${pov > 0 ? `${faNum(total / pov, 1)}×` : '—'}</td>
-      <td><button class="btn icon danger" type="button" data-action="del-income" data-id="${esc(r.id)}" title="حذف ماه">×</button></td>
+      <td class="cell-actions"><button class="btn icon ghost row-btn" type="button" data-action="del-income" data-id="${esc(r.id)}" title="حذف ماه">×</button></td>
     </tr>`;
   }).join('');
 
   const latestLbl = m.latest.year ? `${MONTHS[(Number(m.latest.month) || 1) - 1]} ${faYear(m.latest.year)}` : '—';
+  const firstLbl = order.length ? `${MONTHS[(Number(order[order.length - 1].r.month) || 1) - 1]} ${faYear(order[order.length - 1].r.year)}` : '—';
+  const monaShare = m.latestTotal > 0 ? (Number(m.latest.mona) || 0) / m.latestTotal : 0;
+  const ehsanShare = m.latestTotal > 0 ? (Number(m.latest.ehsan) || 0) / m.latestTotal : 0;
+  const povLvl = m.povertyRatio >= 1.5 ? 'ok' : m.povertyRatio >= 1 ? 'warn' : 'bad';
 
   return `
   <section class="grid kpis">
-    <div class="card">
+    <div class="card tone-green">
       <div class="kpi-top"><h2>درآمد آخرین ماه</h2><span class="badge soft">${latestLbl}</span></div>
       <div class="big">${faNum(m.latestTotal)}<span class="unit">تومان</span></div>
-      <div class="hint">منا ${faNum(m.latest.mona || 0)} · احسان ${faNum(m.latest.ehsan || 0)}</div>
-      <div class="hint">میانگین ۳ ماه: <b>${faNum(m.avg3Income)}</b> تومان</div>
+      <div class="hint">تغییر نسبت به ماه قبل: <b>${deltaTxt}</b> · میانگین ۳ ماه: <b>${faNum(m.avg3Income)}</b></div>
     </div>
-    <div class="card">
-      <div class="kpi-top"><h2>وابستگی مالی به منا</h2></div>
-      <div class="big">${faPct(m.dep, 1)}</div>
-      <div class="bar"><span class="fill ok" style="width:${Math.max(2, Math.round(m.dep * 100))}%"></span></div>
-      <div class="hint">سهم منا از کل درآمد ${latestLbl}</div>
+    <div class="card tone-navy">
+      <div class="kpi-top"><h2>سهم هر نفر از درآمد</h2><span class="pill info">${faPct(m.dep, 1)} منا</span></div>
+      <div class="big">${faNum(m.latest.mona || 0)}<span class="unit">منا</span></div>
+      <div class="bar" style="margin-top:6px"><span class="fill ok" style="width:${Math.max(2, Math.round(monaShare * 100))}%"></span></div>
+      <div class="hint">احسان ${faNum(m.latest.ehsan || 0)} تومان (${faPct(ehsanShare, 1)})</div>
     </div>
-    <div class="card">
-      <div class="kpi-top"><h2>درآمد به خط فقر</h2></div>
+    <div class="card ${povLvl === 'ok' ? 'tone-green' : povLvl === 'warn' ? 'tone-amber' : 'tone-red'}">
+      <div class="kpi-top"><h2>درآمد به خط فقر</h2><span class="pill ${povLvl}">${m.povertyRatio >= 1 ? 'بالای خط فقر' : 'زیر خط فقر'}</span></div>
       <div class="big">${faNum(m.povertyRatio, 1)}<span class="unit">×</span></div>
       <div class="hint">خط فقر ${latestLbl}: <b>${faNum(m.latest.povertyLine || 0)}</b> تومان</div>
     </div>
-    <div class="card">
+    <div class="card tone-navy">
       <div class="kpi-top"><h2>تعداد ماه‌های ثبت‌شده</h2></div>
       <div class="big">${faNum(d.income.length)}<span class="unit">ماه</span></div>
-      <div class="hint">از ${esc(income.length ? `${MONTHS[(Number(income[income.length - 1].month) || 1) - 1]} ${faYear(income[income.length - 1].year)}` : '—')} تا ${esc(latestLbl)}</div>
+      <div class="hint">از ${esc(firstLbl)} تا ${esc(latestLbl)}</div>
     </div>
   </section>
 
@@ -1722,21 +2013,21 @@ function renderIncome() {
   <div class="card">
     <div class="chart">${incomeChart()}</div>
     <div class="legend">
-      <span><i style="background:#0f6b5c"></i>درآمد کل (منا + احسان)</span>
+      <span><i style="background:#0f766e"></i>درآمد کل (منا + احسان)</span>
       <span><i style="background:#c9842a"></i>خط فقر</span>
     </div>
   </div>
 
-  <div class="section-title">تاریخچه ماهانه درآمد</div>
+  <div class="section-title">تاریخچه ماهانه درآمد <span class="st-sub">مبالغ به تومان</span></div>
   <div class="page-head">
-    <div class="hint">همه مبالغ به <b>تومان</b>. ماه، سال، خط فقر و درآمد هر نفر قابل ویرایش است.</div>
+    <div class="hint">ماه، سال، خط فقر و درآمد هر نفر قابل ویرایش است. مقدار خالی یعنی صفر.</div>
     <button class="btn small" type="button" data-action="add-income">+ افزودن ماه</button>
   </div>
   <div class="table-wrap scroll-y" data-scroll-key="income">
     <table>
       <thead><tr>
         <th>ماه</th><th>سال</th><th>خط فقر (تومان)</th><th>درآمد منا (تومان)</th><th>درآمد احسان (تومان)</th>
-        <th style="text-align:left">جمع</th><th style="text-align:left">درآمد ÷ خط فقر</th><th></th>
+        <th class="num">جمع</th><th class="num">درآمد ÷ خط فقر</th><th></th>
       </tr></thead>
       <tbody>${rows || '<tr><td colspan="8" class="empty">رکوردی ثبت نشده است.</td></tr>'}</tbody>
     </table>
@@ -1776,7 +2067,10 @@ function renderActive(preserveScroll = false) {
   }
   const tab = TABS.find((t) => t.id === state.tab) || TABS[0];
   titleEl.textContent = tab.title;
-  subEl.textContent = tab.sub;
+  if (infoEl) {
+    infoEl.title = tab.sub;
+    infoEl.setAttribute('aria-label', tab.sub);
+  }
   view.innerHTML = (RENDERERS[state.tab] || renderDashboard)();
   if (preserveScroll) {
     view.querySelectorAll('[data-scroll-key]').forEach((el) => {
@@ -1972,22 +2266,41 @@ function removeById(list, id) {
 function handleAction(action, data) {
   const d = state.data;
   switch (action) {
+    case 'toggle-ledger':
+      state.openLedger[data.id] = !state.openLedger[data.id];
+      renderActive(true);
+      return;
+    case 'toggle-fc-group':
+      state.collapsed[data.group] = !state.collapsed[data.group];
+      renderActive(true);
+      return;
+    case 'forecast-view':
+      state.forecastView = data.view === 'chart' ? 'chart' : 'table';
+      renderActive(true);
+      return;
     case 'add-ledger': {
       const keys = LEDGER_KEYS;
       const maxKey = d.ledger.reduce((mx, r) => Math.max(mx, parseMonthKey(r.month)), 0);
       const key = maxKey ? nextMonthKeyFrom(maxKey) : 1403 * 12 + 1;
       const values = {};
       keys.forEach((k) => { values[k] = 0; });
-      d.ledger.unshift({ id: uid('led'), month: keyToStr(key), values });
+      const newId = uid('led');
+      d.ledger.unshift({ id: newId, month: keyToStr(key), values });
+      state.openLedger[newId] = true;
       sortLedger();
       break;
     }
-    case 'del-ledger':
-      if (!confirm('این ماه و همه مقادیر آن حذف شود؟')) return;
+    case 'del-ledger': {
+      const row = d.ledger.find((r) => r.id === data.id);
+      const lbl = row ? monthLabelFromKey(row.month) : 'این ماه';
+      if (!confirm(`ماه «${lbl}» و همه مقادیر آن حذف شود؟`)) return;
       removeById(d.ledger, data.id);
+      delete state.openLedger[data.id];
       break;
+    }
     case 'add-forecast': {
       const group = data.group || 'expense';
+      state.collapsed[group] = false;
       d.forecast.items.push({
         id: uid('fc'), title: 'ردیف جدید', group,
         values: d.forecast.months.map(() => 0),
@@ -2336,7 +2649,7 @@ async function init() {
   navEl = document.getElementById('nav');
   mobileNavEl = document.getElementById('mobile-nav');
   titleEl = document.getElementById('page-title');
-  subEl = document.getElementById('page-sub');
+  infoEl = document.getElementById('page-info');
   const todayChip = document.getElementById('today-chip');
   const sideDate = document.getElementById('side-date');
   const todayTxt = `امروز: ${jalaliFullToday()}`;
